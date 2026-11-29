@@ -2,17 +2,37 @@
 
 A local, read-only web page listing every Claude Code session on this computer.
 
-Run this from the repository folder (needs [Deno](https://deno.com) and Claude Code):
+Needs [Bun](https://bun.sh) and Claude Code. From the repository folder:
 
 ```sh
-deno task start
+bun install
+bun start
 ```
 
-Then open <http://127.0.0.1:4747>. Press `Ctrl+C` to stop it. Run `deno task test` for the tests.
+Then open <http://127.0.0.1:4747>. Press `Ctrl+C` to stop it.
 
-- The page updates as soon as files under `~/.claude` change, with a check every 5 seconds as a fallback.
-- **Turn on notifications** gives a desktop notification when a session starts needing you. The tab must stay open.
-- The server listens on `127.0.0.1` only, and its Deno permissions allow no other network access.
+For development, `bun test` runs the tests and `bun run check` runs the type checker, formatter check, and linter.
+
+## What it shows
+
+| Group | Meaning |
+| --- | --- |
+| Needs you | Waiting on a permission, a question, or something else only you can do. Longest wait first. |
+| Working | A turn is running. |
+| Recent | Idle, with activity in the last day. |
+| Parked | Idle for more than a day. Collapsed by default. |
+| Done | Finished background sessions. Collapsed by default. |
+
+Each card can show the next step from Claude's latest recap, a flag when the last turn was interrupted or hit an API
+error, the model, context size, subagent count, your last message, and linked pull requests.
+
+**Turn on notifications** gives a desktop notification when a session starts needing you. The tab must stay open.
+
+## How it works
+
 - The session list comes from `claude agents --json --all`.
-- Recaps, last messages, PR links, and "waiting on you" notes come from files under `~/.claude`. Those formats are
-  undocumented, so a Claude Code update can make these details disappear.
+- Everything else comes from files under `~/.claude`. Those formats are undocumented, so a Claude Code update can make
+  these details disappear.
+- The page updates as soon as those files change, with a check every 5 seconds as a fallback.
+- The server listens on `127.0.0.1` only, rejects other `Host` headers, and serves only `GET` requests. The page's
+  content security policy blocks loading anything external.

@@ -8,12 +8,14 @@
   :root {
     color-scheme: light dark;
     --bg: #f6f5f2; --card: #fff; --text: #1d1c1a; --muted: #6b6862; --line: #e2dfd8;
-    --needs: #b45309; --working: #1d6fd6; --idle: #77736b; --done: #2f7d4f;
+    --needs: #b45309; --working: #1d6fd6; --recent: #77736b; --parked: #b3aea4; --done: #2f7d4f;
+    --error: #b3261e;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #171614; --card: #211f1c; --text: #ebe8e1; --muted: #a29e95; --line: #35322d;
-      --needs: #f0a449; --working: #6bb0ff; --idle: #948f86; --done: #6cc692;
+      --needs: #f0a449; --working: #6bb0ff; --recent: #948f86; --parked: #55514a; --done: #6cc692;
+      --error: #ff8a80;
     }
   }
   * { box-sizing: border-box; }
@@ -38,6 +40,8 @@
     -webkit-line-clamp: 4; overflow: hidden; }
   .text.open { display: block; }
   .needs-text { color: var(--needs); font-weight: 600; }
+  .next-text { font-weight: 600; }
+  .problem { color: var(--error); font-weight: 600; margin-top: 8px; }
   .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; font-size: 12px; align-items: center; }
   a { color: var(--working); }
   .empty { color: var(--muted); }
@@ -53,14 +57,20 @@
 </header>
 <main id="board"></main>
 <script>
-  const GROUPS = [["needs", "Needs you"], ["working", "Working"], ["idle", "Idle"], ["done", "Done"]];
+  const GROUPS = [
+    ["needs", "Needs you", "oldest first"],
+    ["working", "Working"],
+    ["recent", "Recent", "idle, active in the last day"],
+    ["parked", "Parked", "idle for over a day"],
+    ["done", "Done"],
+  ];
   const board = document.getElementById("board");
   const search = document.getElementById("search");
   const folder = document.getElementById("folder");
   const status = document.getElementById("status");
   const notifyButton = document.getElementById("notify");
   const openText = new Set();
-  const openGroups = { needs: true, working: true, idle: true, done: false };
+  const openGroups = { needs: true, working: true, recent: true, parked: false, done: false };
   let sessions = [];
   let asks; // session key -> what it is waiting for; undefined until the first data arrives
   let redrawLater = false;
@@ -76,13 +86,29 @@
     return node;
   }
 
-  function ago(time) {
-    if (!time) return "unknown";
+  function age(time) {
     const minutes = Math.floor((Date.now() - time) / 60000);
-    if (minutes < 1) return "just now";
-    if (minutes < 60) return `${minutes}m ago`;
-    if (minutes < 1440) return `${Math.floor(minutes / 60)}h ago`;
-    return `${Math.floor(minutes / 1440)}d ago`;
+    if (minutes < 1) return "<1m";
+    if (minutes < 60) return `${minutes}m`;
+    if (minutes < 1440) return `${Math.floor(minutes / 60)}h`;
+    return `${Math.floor(minutes / 1440)}d`;
+  }
+
+  function vitals(session) {
+    const tokens = session.contextTokens;
+    return [
+      session.bucket === "needs" && session.waitingSince && `waiting ${age(session.waitingSince)}`,
+      session.lastActivity ? `active ${age(session.lastActivity)} ago` : "no activity yet",
+      session.model?.replace(/^claude-/, ""),
+      tokens && `${tokens < 1000 ? tokens : `${Math.round(tokens / 1000)}k`} context${session.compacted ? " after compaction" : ""}`,
+      session.subagents && `${session.subagents} subagent${session.subagents === 1 ? "" : "s"}`,
+    ].filter(Boolean).join(" · ");
+  }
+
+  function problemLine({ bucket, problem }) {
+    if (!problem || bucket === "working") return undefined;
+    const text = problem.kind === "interrupted" ? "Interrupted before it finished" : problem.text || "Ended with an error";
+    return el("div", { className: "problem", textContent: text.slice(0, 200) });
   }
 
   function block(session, field, label, text, extra = "") {
@@ -99,14 +125,19 @@
 
   function card(session) {
     const where = session.kind === "background" ? "background" : "terminal";
-    const meta = [session.folder, session.name, where, session.rawState, `active ${ago(session.lastActivity)}`];
+    const meta = [session.folder, session.name, where, session.rawState];
     const node = el("article", { id: `s-${session.key}` }, [
       el("h2", { textContent: session.title || session.name }),
       el("div", { className: "meta", textContent: meta.join(" · "), title: session.cwd }),
+      el("div", { className: "meta", textContent: vitals(session) }),
+      problemLine(session),
       ...block(session, "needs", "Waiting on you", session.needs, "needs-text"),
+      ...block(session, "next", "Next step", session.nextStep, "next-text"),
       ...(session.bucket === "working" ? block(session, "step", "Latest step", session.currentStep) : []),
       ...(session.recap
         ? block(session, "recap", "Recap", session.recap)
+        : session.nextStep
+        ? []
         : block(session, "reply", "Claude last said", session.lastReply || session.detail)),
       ...block(session, "prompt", "Your last message", session.lastPrompt),
     ]);
@@ -129,13 +160,16 @@
     const query = search.value.trim().toLowerCase();
     const shown = sessions.filter((s) =>
       (!folder.value || s.folder === folder.value) &&
-      (!query || [s.title, s.name, s.folder, s.needs, s.recap, s.lastReply, s.lastPrompt, s.detail]
+      (!query || [s.title, s.name, s.folder, s.needs, s.nextStep, s.recap, s.lastReply, s.lastPrompt, s.detail]
         .join(" ").toLowerCase().includes(query)));
-    board.replaceChildren(...GROUPS.map(([bucket, heading]) => {
-      const list = shown.filter((s) => s.bucket === bucket)
-        .sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0));
+    board.replaceChildren(...GROUPS.map(([bucket, heading, hint]) => {
+      // Whoever has waited longest comes first; everything else shows the latest activity first.
+      const order = bucket === "needs"
+        ? (a, b) => (a.waitingSince || Infinity) - (b.waitingSince || Infinity)
+        : (a, b) => (b.lastActivity || 0) - (a.lastActivity || 0);
+      const list = shown.filter((s) => s.bucket === bucket).sort(order);
       const group = el("details", { open: openGroups[bucket] }, [
-        el("summary", { textContent: `${heading} (${list.length})` }),
+        el("summary", { textContent: `${heading} (${list.length})${hint ? ` · ${hint}` : ""}` }),
         list.length ? el("div", { className: "grid" }, list.map(card)) : el("div", { className: "empty",
           textContent: "Nothing here." }),
       ]);
