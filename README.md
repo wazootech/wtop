@@ -49,8 +49,12 @@ mistake. Color is used only in a terminal, and never when `NO_COLOR` is set.
 
 ## Web view
 
-The web view groups the same sessions into cards, with search, a folder filter, and desktop notifications when a
-session starts needing you. Notifications need the tab to stay open.
+The web view groups the same sessions by status, one row each: title, status, folder, age, and one line saying what it
+is waiting on or doing next. An interrupted or failed session is marked on its row. Open a row for the full text, model,
+context size, subagents, pull request links, and the command that opens a background session.
+
+It updates live, with search (including text in closed rows), a folder filter, and desktop notifications when a session
+starts needing you. Clicking a notification opens that session. Notifications need the tab to stay open.
 
 To start it at every Windows login, with no window:
 
