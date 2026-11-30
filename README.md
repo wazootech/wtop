@@ -1,6 +1,6 @@
 # wazootop
 
-`top` for your coding agents. See every session on your computer, which ones are waiting on you, and what to do next,
+`top` for your coding agents. See your running and background sessions, which ones are waiting on you, and what to do next,
 from the terminal or a local web view. It currently supports [Claude Code](https://claude.com/claude-code).
 
 Owner: [@EthanThatOneKid](https://github.com/EthanThatOneKid). Status: private, pre-release.
