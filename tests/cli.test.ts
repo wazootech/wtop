@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { filterBy, UsageError } from "@/commands/options.ts";
-import { describe as details, findSession } from "@/commands/show.ts";
+import { findSession } from "@/commands/show.ts";
 import { changeLine, follow } from "@/commands/watch.ts";
 import type { Listener, Update } from "@/core/feed.ts";
+import { describe as details } from "@/output/detail.ts";
 import { toRecord } from "@/output/json.ts";
 import { plain, table } from "@/output/text.ts";
 import { serve } from "@/web/server.ts";

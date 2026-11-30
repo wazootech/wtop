@@ -1,5 +1,8 @@
 // Human-readable output: aligned and colored in a terminal, tab-separated when piped.
 import type { Session, Status } from "@/core/session.ts";
+import { cut, pad, width } from "./width.ts";
+
+export const FOLDER_LIMIT = 24;
 
 export interface Style {
   tty: boolean;
@@ -43,14 +46,15 @@ function piped(session: Session): string {
 /** In a terminal the age of a waiting session is how long it has waited; otherwise how long since activity. */
 export function table(sessions: Session[], style: Style): string[] {
   if (!style.tty) return sessions.map(piped);
-  const folder = Math.max(6, ...sessions.map((session) => plain(session.folder).length));
+  const widest = Math.max(6, ...sessions.map((session) => width(plain(session.folder))));
+  const folder = Math.min(widest, FOLDER_LIMIT);
   const used = 8 + 7 + 4 + folder + 8;
   const rows = sessions.map((session) => {
     const since = session.status === "needs" ? session.waitingSince : session.lastActivity;
     const status = paint(session.status.padEnd(7), session.status, style);
-    const title = label(session).slice(0, Math.max(10, style.width - used));
+    const title = cut(label(session), Math.max(10, style.width - used));
     const cells = [shortId(session), status, age(since, style.now).padStart(4)];
-    return [...cells, plain(session.folder).padEnd(folder), title].join("  ");
+    return [...cells, pad(cut(plain(session.folder), folder), folder), title].join("  ");
   });
   const header = ["ID".padEnd(8), "STATUS".padEnd(7), " AGE", "FOLDER".padEnd(folder), "TITLE"].join("  ");
   return [header, ...rows];
