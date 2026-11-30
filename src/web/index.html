@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-density="compact">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -137,7 +137,7 @@
       }
       input,
       select {
-        flex: 0 1 14rem;
+        flex: 0 1 11rem;
         min-width: 0;
       }
       button {
@@ -148,6 +148,13 @@
         margin-left: 8px;
         color: var(--muted);
         font-size: var(--small);
+      }
+      /* One line beside the controls, cut short if the window is tight. Errors wrap so they can be read. */
+      #status:not(.error) {
+        flex-basis: 15rem;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
       }
       #status.error {
         color: var(--error);
@@ -367,6 +374,71 @@
           grid-template-areas: "marker state title line folder age";
         }
       }
+      /* Compact is the default view and shows more sessions. It tightens the list only: text never goes below 14px, an
+         opened session reads the same in both views, and touch screens keep their large targets. */
+      [data-density="compact"] body {
+        padding: 4px 12px 32px;
+      }
+      [data-density="compact"] :is(header, main) {
+        max-width: none;
+      }
+      [data-density="compact"] h1 {
+        font-size: 1.125rem;
+      }
+      [data-density="compact"] h1 img {
+        width: 22px;
+        height: 22px;
+        margin-right: 6px;
+      }
+      [data-density="compact"] .group {
+        margin-top: 4px;
+      }
+      [data-density="compact"] .group > summary {
+        padding: 2px 0;
+        line-height: 1.25rem;
+      }
+      [data-density="compact"] h2 {
+        font-size: var(--small);
+        line-height: 1.25rem;
+      }
+      [data-density="compact"] .session > summary {
+        padding: 2px 8px;
+        font-size: var(--small);
+        line-height: 1.375rem;
+      }
+      [data-density="compact"] .session h3 {
+        font-size: var(--small);
+        line-height: 1.375rem;
+      }
+      /* The status word is hidden from sight only: the shape shows the status, and screen readers still hear it. */
+      [data-density="compact"] .word {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      @container (min-width: 40rem) {
+        [data-density="compact"] .session > summary {
+          grid-template-columns: 1rem 1rem minmax(0, 1fr) minmax(0, 9rem) 6.5rem;
+        }
+        [data-density="compact"] .panel {
+          padding-left: calc(2rem + 32px);
+        }
+      }
+      @container (min-width: 62rem) {
+        [data-density="compact"] .session > summary {
+          grid-template-columns: 1rem 1rem minmax(0, 2fr) minmax(0, 4fr) 9rem 6.5rem;
+        }
+      }
+      @media (pointer: fine) {
+        [data-density="compact"] header :is(input, select, button) {
+          min-height: 28px;
+          padding: 1px 10px;
+          font-size: var(--small);
+        }
+      }
       @media (pointer: coarse) {
         input,
         select,
@@ -396,6 +468,7 @@
       <select id="folder" aria-label="Folder">
         <option value="">All folders</option>
       </select>
+      <button id="density" type="button"></button>
       <button id="notify" type="button" hidden></button>
     </header>
     <main id="board"></main>
@@ -432,6 +505,7 @@
       const folder = document.getElementById("folder");
       const status = document.getElementById("status");
       const notifyButton = document.getElementById("notify");
+      const densityButton = document.getElementById("density");
       const openRows = new Set(); // keys of the sessions whose details are open
       const openGroups = { needs: true, working: true, recent: true, parked: false, done: false };
       let sessions = [];
@@ -443,6 +517,26 @@
       } catch {
         /* storage is only a convenience */
       }
+
+      function showDensity(density) {
+        document.documentElement.dataset.density = density;
+        densityButton.textContent = `View: ${density}`;
+      }
+
+      try {
+        showDensity(localStorage.getItem("density") === "comfortable" ? "comfortable" : "compact");
+      } catch {
+        showDensity("compact");
+      }
+      densityButton.addEventListener("click", () => {
+        const next = document.documentElement.dataset.density === "compact" ? "comfortable" : "compact";
+        showDensity(next);
+        try {
+          localStorage.setItem("density", next);
+        } catch {
+          /* storage is only a convenience */
+        }
+      });
 
       // All session content is set through textContent or text nodes, never parsed as HTML.
       function el(tag, props = {}, children = []) {
@@ -574,7 +668,10 @@
       function row(session, group) {
         const text = texts(session);
         const summary = el("summary", {}, [
-          el("span", { className: "state" }, [mark(group), ` ${group.name}`]),
+          el("span", { className: "state", title: group.name }, [
+            mark(group),
+            el("span", { className: "word", textContent: ` ${group.name}` }),
+          ]),
           el("h3", { textContent: session.title || session.name }),
           headline(session, text),
           el("span", { className: "folder", textContent: session.folder, title: session.cwd }),
@@ -763,7 +860,7 @@
         updateFolders();
         redraw();
         status.className = "";
-        status.textContent = `Live · last change ${new Date().toLocaleTimeString()} · read-only`;
+        status.textContent = `Live · ${new Date().toLocaleTimeString()} · read-only`;
       };
       stream.onopen = () => {
         status.className = "";
