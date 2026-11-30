@@ -2,6 +2,7 @@
 import { type FSWatcher, watch } from "node:fs";
 import { changeKind, WATCHED_FOLDERS } from "@/claude/changes.ts";
 import type { Collect } from "./collect.ts";
+import { report } from "./diagnostics.ts";
 import type { Session } from "./session.ts";
 
 const GATHER_MS = 150; // lets a burst of file writes settle into one update
@@ -13,7 +14,7 @@ type Kind = "list" | "detail";
 
 function watchFolders(claudeDir: string, onChange: (kind: Kind) => void): FSWatcher[] {
   return WATCHED_FOLDERS.flatMap((folder) => {
-    const failed = (error: unknown) => console.error(`wtop: not watching ${folder}, polling instead: ${error}`);
+    const failed = (error: unknown) => report(`wtop: not watching ${folder}, polling instead: ${error}`);
     try {
       const watcher = watch(`${claudeDir}/${folder}`, { recursive: true }, (_event, file) => {
         const kind = file ? changeKind(`${folder}/${file}`) : undefined;
@@ -65,6 +66,8 @@ export function createFeed(claudeDir: string, collect: Collect) {
   }
 
   return {
+    /** Looks again now. Subscribers hear of it only if something changed. */
+    refresh: () => void request("list"),
     /** The saved update may be old if nobody was subscribed, so a fresh one follows it. */
     subscribe(listener: Listener): () => void {
       if (!listeners.size) start();

@@ -89,7 +89,8 @@ test("watch fails when the first update does", async () => {
 test("uses exit codes and keeps errors off stdout", () => {
   expect(run("--help")).toMatchObject({ code: 0, err: "" });
   expect(run("--version").out.trim()).toMatch(/^\d+\.\d+\.\d+$/);
-  for (const args of [[], ["nope"], ["ls", "--status", "asleep"], ["ls", "--full"], ["web", "--port", "x"]]) {
+  const mistakes = [["nope"], ["--nope"], ["--json"], ["--status", "asleep"], ["ls", "--full"], ["web", "--port", "x"]];
+  for (const args of mistakes) {
     expect(run(...args)).toMatchObject({ code: 2, out: "" });
   }
 });
