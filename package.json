@@ -2,6 +2,7 @@
   "name": "wazootop",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "See your running and background coding agent sessions from the terminal or a local web view.",
   "type": "module",
   "packageManager": "bun@1.4.5",

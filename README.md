@@ -3,17 +3,23 @@
 `top` for your coding agents. See your running and background sessions, which ones are waiting on you, and what to do next,
 from the terminal or a local web view. It currently supports [Claude Code](https://claude.com/claude-code).
 
-Owner: [@EthanThatOneKid](https://github.com/EthanThatOneKid). Status: private, pre-release.
+Owner: [@EthanThatOneKid](https://github.com/EthanThatOneKid). Status: pre-release.
 
 ## Install
 
-Needs [Bun](https://bun.com) 1.4.5 or newer and Claude Code. Set up, check, and test with one command:
+Needs [Bun](https://bun.com) 1.4.5 or newer and Claude Code. Clone the repository and put `wtop` on your PATH:
+
+```sh
+git clone https://github.com/wazootech/wazootop
+cd wazootop
+bun link
+```
+
+To work on it, set up, check, and test with one command:
 
 ```sh
 bun install --frozen-lockfile && bun run ci
 ```
-
-To put `wtop` on your PATH, run `bun link` in the repository folder.
 
 ## Use
 
@@ -163,3 +169,7 @@ src/web/       the web view
 Developed on Windows. CI runs the tests on Linux and Windows, including the live view in a pseudo-terminal. Suspending and
 resuming with Ctrl-Z was checked on Linux. Reading real sessions on Linux and macOS, and the legacy Windows console, have
 not been tried yet.
+
+## License
+
+[MIT](LICENSE). The license does not cover the Wazoo name or logo.
