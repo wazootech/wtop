@@ -2,11 +2,14 @@
 import type { Feed } from "@/core/feed.ts";
 
 const PING_MS = 5000; // keeps the stream open and notices pages that have gone away
+// The only files served besides the page, listed by name so a request can never choose a path.
+const IMAGES = new Set(["/favicon.svg", "/wazoo.svg", "/wazoo-light.svg"]);
 
 const HEADERS = {
   "cache-control": "no-store",
   "content-security-policy":
-    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; " +
+    "frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
 };
 
@@ -50,6 +53,10 @@ export function serve(feed: Pick<Feed, "subscribe">, port: number) {
       if (pathname === "/") {
         const page = Bun.file(`${import.meta.dir}/index.html`);
         return new Response(page, { headers: { ...HEADERS, "content-type": "text/html; charset=utf-8" } });
+      }
+      if (IMAGES.has(pathname)) {
+        const image = Bun.file(`${import.meta.dir}/assets${pathname}`);
+        return new Response(image, { headers: { ...HEADERS, "content-type": "image/svg+xml" } });
       }
       if (pathname === "/api/stream") {
         server.timeout(request, 0); // the stream stays open for as long as the page does

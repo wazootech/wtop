@@ -103,6 +103,13 @@ test("the web view answers local GET requests only", async () => {
     expect(await (await fetch(url)).text()).toContain("<title>wazootop</title>");
     expect((await fetch(url, { headers: { host: "evil.example" } })).status).toBe(403);
     expect((await fetch(url, { method: "POST" })).status).toBe(405);
+    for (const image of ["favicon.svg", "wazoo.svg", "wazoo-light.svg"]) {
+      const served = await fetch(`${url}/${image}`);
+      expect(served.headers.get("content-type")).toBe("image/svg+xml");
+      expect(await served.text()).toContain("<svg");
+    }
+    expect((await fetch(`${url}/assets/wazoo.svg`)).status).toBe(404);
+    expect((await fetch(`${url}/..%2fserver.ts`)).status).toBe(404);
     const reader = (await fetch(`${url}/api/stream`)).body?.getReader();
     const first = await reader?.read();
     expect(new TextDecoder().decode(first?.value)).toBe('data: {"sessions":[]}\n\n');
