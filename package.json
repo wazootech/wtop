@@ -1,15 +1,24 @@
 {
-  "name": "claude-dashboard",
+  "name": "wazootop",
+  "version": "0.1.0",
   "private": true,
+  "description": "See every coding agent session on your computer, from the terminal or a local web view.",
   "type": "module",
+  "packageManager": "bun@1.4.5",
+  "bin": {
+    "wtop": "./src/cli.ts"
+  },
   "scripts": {
-    "start": "bun server.ts",
+    "check": "bun check --no-script",
+    "ci": "bun run fmt:check && bun run lint && bun run lint:imports && bun run check && bun run test",
+    "fmt": "bun fmt --no-script",
+    "fmt:check": "bun fmt --no-script --check",
+    "lint": "oxlint --deny-warnings",
     "test": "bun test",
-    "check": "tsc --noEmit && biome check ."
+    "lint:imports": "bun scripts/lint_imports.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
     "@types/bun": "1.4.5",
-    "typescript": "7.0.2"
+    "oxlint": "1.94.0"
   }
 }

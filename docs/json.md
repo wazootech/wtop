@@ -1,0 +1,50 @@
+# JSON format, version 1
+
+`--json` prints one JSON object per line. Every object has a `v` field with the format version. New fields can appear
+without a version change, so ignore ones you do not know. Renaming or removing a field raises the version.
+
+A field with no value is left out. Times are ISO 8601 strings in UTC.
+
+## Session record
+
+Printed by `wtop ls --json` and `wtop show <id> --json`.
+
+| Field           | Type     | Meaning                                                       |
+| --------------- | -------- | ------------------------------------------------------------- |
+| `v`             | number   | Format version                                                |
+| `id`            | string   | Session id                                                    |
+| `name`          | string   | Session name                                                  |
+| `title`         | string   | Title that summarizes the conversation                        |
+| `status`        | string   | `needs`, `working`, `recent`, `parked`, or `done`             |
+| `state`         | string   | The raw state reported by Claude Code                         |
+| `kind`          | string   | `interactive` or `background`                                 |
+| `folder`        | string   | Last part of the working directory                            |
+| `cwd`           | string   | Working directory                                             |
+| `startedAt`     | string   | When the session started                                      |
+| `lastActivity`  | string   | Last message                                                  |
+| `waitingSince`  | string   | When it started waiting on you                                |
+| `model`         | string   | Model of the last reply                                       |
+| `contextTokens` | number   | Context size                                                  |
+| `compacted`     | boolean  | The size comes from a compaction, not yet measured by a reply |
+| `subagents`     | number   | Subagents the session has started                             |
+| `problem`       | string   | `interrupted` or `error`, when the last turn did not finish   |
+| `pullRequests`  | string[] | Linked pull request URLs, most recent first                   |
+| `attach`        | string   | Command that opens a background session                       |
+| `messages`      | object   | Only with `--full`                                            |
+
+`messages` can hold `needs`, `nextStep`, `recap`, `lastPrompt`, `lastReply`, `currentStep`, `detail`, and `problem`
+(the error text). All are strings taken from the conversation. Long ones are cut off.
+
+## Change event
+
+Printed by `wtop watch --json`.
+
+| Field            | Type   | Meaning                                        |
+| ---------------- | ------ | ---------------------------------------------- |
+| `v`              | number | Format version                                 |
+| `event`          | string | `added`, `changed`, or `removed`               |
+| `previousStatus` | string | The status before, for `changed` and `removed` |
+| `session`        | object | The session record, as above                   |
+
+An event is `changed` when the status changes, or when a waiting session asks for something different. `--status` and
+`--folder` apply to the session as it is now (as it was, for `removed`).
