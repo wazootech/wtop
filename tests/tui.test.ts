@@ -117,7 +117,17 @@ test("scrolls to keep the selection visible and counts what is hidden", () => {
   expect(frame.page).toBe(5);
   expect(frame.lines.filter((line) => line.startsWith("> "))).toHaveLength(1);
   expect(frame.lines.at(-1)).toStartWith("3 above, 12 below");
-  expect(frame.lines[0]).toContain("20 sessions: 0 needs, 0 working, 20 recent");
+  expect(frame.lines[0]).toContain("20 sessions: 20 recent");
+});
+
+test("keeps the filter and update time in the header as the terminal narrows", () => {
+  const state = keys(loaded([...many(20), session({ key: "n", status: "needs" })]), "3");
+  const header = (columns: number) => render(state, { columns, rows: 8 }, style).lines[0]!;
+  expect(header(120)).toContain("0 working, 20 recent, 0 parked, 0 done");
+  expect(header(100)).toContain("21 sessions: 1 needs, 20 recent   showing recent   updated ");
+  expect(header(60)).toContain("21 sessions   showing recent   updated ");
+  expect(header(45)).toStartWith("wtop   showing recent   updated ");
+  for (const columns of [120, 100, 60, 45]) expect(header(columns)).toMatch(/updated \d\d:\d\d:\d\d$/);
 });
 
 test("uses no escape codes without color, and shows a failed update", () => {

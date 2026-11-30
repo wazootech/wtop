@@ -2,7 +2,7 @@
 import { STATUSES } from "@/core/session.ts";
 import { describe } from "@/output/detail.ts";
 import { plain, type Style } from "@/output/text.ts";
-import { cut, wrap } from "@/output/width.ts";
+import { cut, width, wrap } from "@/output/width.ts";
 import { fitColumns, headings, MIN_COLUMNS, row } from "./list.ts";
 import { selectedIndex, type State, visible } from "./state.ts";
 
@@ -34,15 +34,22 @@ export interface Frame {
   page: number;
 }
 
-function header(state: State): string {
+/** The fullest header that fits. Narrow terminals lose empty counts, then all counts, before anything is cut. */
+function header(state: State, columns: number): string {
   if (!state.loaded) return "wtop   loading…";
-  const counts = STATUSES.map((status) => {
-    return `${state.sessions.filter((session) => session.status === status).length} ${status}`;
-  });
+  const counts = STATUSES.map((status) => ({
+    status,
+    count: state.sessions.filter((session) => session.status === status).length,
+  }));
   const total = `${state.sessions.length} session${state.sessions.length === 1 ? "" : "s"}`;
   const showing = state.filter ? `   showing ${state.filter}` : "";
   const at = new Date(state.updatedAt ?? 0).toLocaleTimeString("en-GB");
-  return `wtop   ${total}: ${counts.join(", ")}${showing}    updated ${at}`;
+  const line = (listed: typeof counts) => {
+    const detail = listed.map(({ status, count }) => `${count} ${status}`).join(", ");
+    return `wtop   ${total}${detail ? `: ${detail}` : ""}${showing}   updated ${at}`;
+  };
+  const choices = [line(counts), line(counts.filter(({ count }) => count)), line([])];
+  return choices.find((choice) => width(choice) <= columns) ?? `wtop${showing}   updated ${at}`;
 }
 
 function footer(state: State, hints: string): string {
@@ -89,7 +96,7 @@ export function render(state: State, size: Size, style: Style): Frame {
   // Rows are already fitted, and may hold color codes that must not be cut.
   const lines = state.view === "list" ? content.lines : content.lines.map((line) => cut(line, size.columns));
   const blank = Array<string>(Math.max(0, size.rows - 2 - lines.length)).fill("");
-  const top = cut(header(content.state), size.columns);
+  const top = cut(header(content.state, size.columns), size.columns);
   const bottom = cut(footer(content.state, content.hints), size.columns);
   return { lines: [top, ...lines, ...blank, bottom], state: content.state, page: Math.max(1, content.page) };
 }

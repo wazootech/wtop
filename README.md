@@ -154,5 +154,6 @@ src/web/       the web view
 
 ## Platforms
 
-Developed on Windows. CI runs the tests on Linux and Windows, including the live view in a pseudo-terminal. Reading
-real sessions on Linux and macOS, suspending with Ctrl-Z, and the legacy Windows console have not been tried yet.
+Developed on Windows. CI runs the tests on Linux and Windows, including the live view in a pseudo-terminal. Suspending and
+resuming with Ctrl-Z was checked on Linux. Reading real sessions on Linux and macOS, and the legacy Windows console, have
+not been tried yet.

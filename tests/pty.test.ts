@@ -63,6 +63,26 @@ test("treats Ctrl-C as quit and restores the terminal", async () => {
   }
 }, 30_000);
 
+// The view is the terminal's own program here, so there is no job control and the system ignores the request.
+test.skipIf(process.platform === "win32")(
+  "comes back after a suspend request that the system ignores",
+  async () => {
+    const view = start();
+    try {
+      await view.sees("Alpha task");
+      view.terminal.write("\u001a");
+      await view.sees("\u001b[?1049l");
+      await view.sees("Alpha task");
+      view.terminal.write("q");
+      await view.sees("view closed by key");
+    } finally {
+      view.child.kill();
+      view.terminal.close();
+    }
+  },
+  30_000,
+);
+
 test.skipIf(process.platform === "win32")(
   "restores the terminal when terminated",
   async () => {
