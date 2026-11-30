@@ -4,6 +4,7 @@ import type { Size } from "./frame.ts";
 const ENTER = "\u001b[?1049h\u001b[?25l\u001b[?7l"; // alternate screen, no cursor, no line wrap
 const LEAVE = "\u001b[?7h\u001b[?25h\u001b[?1049l";
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+const RESUME_MS = 100;
 
 type Listener = Parameters<NodeJS.EventEmitter["on"]>[1];
 
@@ -69,12 +70,14 @@ export function openScreen(): Screen {
     for (const step of undo.splice(0)) step();
     leave();
   };
-  enter();
-  undo.push(guard(close));
-  listen(process, "SIGCONT", () => {
+  const resume = () => {
+    if (!open) return;
     enter();
     redraw();
-  });
+  };
+  enter();
+  undo.push(guard(close));
+  listen(process, "SIGCONT", resume);
   return {
     size: () => ({ columns: process.stdout.columns || 80, rows: rows() }),
     draw,
@@ -90,6 +93,9 @@ export function openScreen(): Screen {
       if (process.platform === "win32") return;
       leave();
       process.kill(process.pid, "SIGTSTP");
+      // The system ignores the request when there is no job control, and then no SIGCONT ever arrives. Take the
+      // terminal back after a moment either way. A process that did stop runs this once it is continued.
+      setTimeout(resume, RESUME_MS);
     },
     close,
   };
