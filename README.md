@@ -130,6 +130,12 @@ counted. A background session keeps what Claude Code's job files hold, such as w
 result. It also keeps the `claude attach` command, although Claude Code
 [can refuse to open it](https://code.claude.com/docs/en/errors#this-sessions-saved-conversation-is-no-longer-on-disk).
 
+## Brand
+
+The web view follows the [Wazoo design system](https://wazoo.dev/DESIGN.md). The logo files in `src/web/assets/` belong
+to Wazoo Technologies; see [brand guidelines](https://wazoo.dev/brand). It uses IBM Plex Mono and Inter when they are
+installed, and your system fonts otherwise.
+
 ## Privacy
 
 - wazootop only reads. It never changes a session or sends data anywhere.

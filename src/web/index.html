@@ -4,41 +4,53 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>wazootop</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <style>
+      /* Wazoo tokens from https://wazoo.dev/DESIGN.md. Orange, muted gray, and violet are adjusted or limited in the
+         light theme, where the brand values fall below readable contrast on eggshell. */
       :root {
         color-scheme: light dark;
-        --bg: #fafafa;
+        --bg: #f7f2e8;
         --surface: #ffffff;
-        --text: #1a1a1a;
-        --muted: #555555;
-        --line: #d9d9d9;
-        --control-line: #767676;
-        --link: #1558b0;
-        --needs: #8f4700;
-        --working: #1558b0;
-        --recent: #333333;
-        --parked: #555555;
-        --done: #1e6b3a;
+        --text: #1f1b14;
+        --heading: #1f1b14;
+        --muted: #5c5548;
+        --line: #ddd5c4;
+        --control-line: #7c7c7c;
+        --link: #1f1b14;
+        --link-line: #ff8c00;
+        --focus: #9a4f00;
+        --needs: #9a4f00;
+        --working: #1f1b14;
+        --recent: #1f1b14;
+        --parked: #5c5548;
+        --done: #5c5548;
         --error: #b3261e;
         --radius: 8px;
         --small: 0.875rem;
+        --heading-font: Inter, system-ui, "Segoe UI", sans-serif;
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --bg: #121212;
-          --surface: #1c1c1c;
-          --text: #e6e6e6;
-          --muted: #a8a8a8;
-          --line: #363636;
-          --control-line: #7a7a7a;
-          --link: #8cbcff;
-          --needs: #f0a449;
-          --working: #8cbcff;
-          --recent: #d0d0d0;
-          --parked: #a8a8a8;
-          --done: #6cc692;
+          --bg: #040404;
+          --surface: #0f0f0f;
+          --text: #b0b0b1;
+          --heading: #ffffff;
+          --muted: #7c7c7c;
+          --line: #262626;
+          --link: #ff8c00;
+          --focus: #ff8c00;
+          --needs: #ff8c00;
+          --working: #ffffff;
+          --recent: #b0b0b1;
+          --parked: #7c7c7c;
+          --done: #7c7c7c;
           --error: #ff8a80;
         }
+      }
+      ::selection {
+        background: #846ce4;
+        color: #040404;
       }
       * {
         box-sizing: border-box;
@@ -49,9 +61,12 @@
         background: var(--bg);
         color: var(--text);
         font:
-          1rem/1.5 system-ui,
-          "Segoe UI",
-          sans-serif;
+          1rem/1.5 "IBM Plex Mono",
+          ui-monospace,
+          "Cascadia Mono",
+          Consolas,
+          monospace;
+        letter-spacing: -0.025em;
         overflow-wrap: anywhere;
       }
       header,
@@ -69,8 +84,16 @@
       h2,
       h3 {
         margin: 0;
+        color: var(--heading);
+        font-family: var(--heading-font);
+        letter-spacing: -0.02em;
         line-height: 1.3;
         text-wrap: balance;
+      }
+      h1 {
+        display: flex;
+        gap: 8px;
+        align-items: center;
       }
       h1 {
         font-size: 1.5rem;
@@ -135,10 +158,11 @@
       }
       a {
         color: var(--link);
+        text-decoration-color: var(--link-line);
         padding: 4px 0;
       }
       :focus-visible {
-        outline: 2px solid var(--link);
+        outline: 2px solid var(--focus);
         outline-offset: 2px;
       }
       main {
@@ -301,7 +325,7 @@
         font-size: var(--small);
       }
       code {
-        font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+        font-family: inherit;
       }
       @container (min-width: 36rem) {
         .block {
@@ -342,7 +366,13 @@
   </head>
   <body>
     <header>
-      <h1>wazootop</h1>
+      <h1>
+        <picture>
+          <source srcset="/wazoo.svg" media="(prefers-color-scheme: dark)" />
+          <img src="/wazoo-light.svg" alt="" width="28" height="28" />
+        </picture>
+        wazootop
+      </h1>
       <div id="status">Connecting…</div>
       <input id="search" type="search" placeholder="Search" aria-label="Search sessions" />
       <select id="folder" aria-label="Folder">
