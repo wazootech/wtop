@@ -11,6 +11,17 @@ bun start
 
 Then open <http://127.0.0.1:4747>. Press `Ctrl+C` to stop it.
 
+### Start at login (Windows)
+
+```powershell
+.\autostart.ps1          # start now, and at every login, with no window
+.\autostart.ps1 -Remove  # stop it and undo
+```
+
+Run it from the folder you want the server to run from, and run it again if that folder moves. While it is running,
+`bun start` cannot use the same port. After pulling changes to the server, run `.\autostart.ps1` again to restart it.
+The hidden server keeps no log, so to see errors, remove it and use `bun start`.
+
 For development, `bun test` runs the tests and `bun run check` runs the type checker, formatter check, and linter.
 
 ## What it shows
