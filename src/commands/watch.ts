@@ -23,7 +23,11 @@ export function changeLine({ event, session, previousStatus }: Change, style: St
  * Calls `emit` for each change after the first update. With `initial`, the sessions already there are reported too.
  * Fails if the first update does, since nothing can work; later errors are reported and watching continues.
  */
-export function follow(feed: Feed, initial: boolean, emit: (changes: Change[]) => void): Promise<never> {
+export function follow(
+  feed: Pick<Feed, "subscribe">,
+  initial: boolean,
+  emit: (changes: Change[]) => void,
+): Promise<never> {
   return new Promise((_resolve, reject) => {
     let before: Session[] | undefined;
     const stop = feed.subscribe((update) => {

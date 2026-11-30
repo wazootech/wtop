@@ -10,7 +10,7 @@ const HEADERS = {
   "x-content-type-options": "nosniff",
 };
 
-function stream(feed: Feed): ReadableStream<Uint8Array> {
+function stream(feed: Pick<Feed, "subscribe">): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   let stop = () => {};
   return new ReadableStream<Uint8Array>({
@@ -35,7 +35,7 @@ function stream(feed: Feed): ReadableStream<Uint8Array> {
   });
 }
 
-export function serve(feed: Feed, port: number) {
+export function serve(feed: Pick<Feed, "subscribe">, port: number) {
   return Bun.serve({
     hostname: "127.0.0.1",
     port,

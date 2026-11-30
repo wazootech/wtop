@@ -18,6 +18,7 @@ To put `wtop` on your PATH, run `bun link` in the repository folder.
 ## Use
 
 ```sh
+wtop                         # live view, like top
 wtop ls                      # sessions, longest-waiting first
 wtop ls --status needs       # only what is waiting on you
 wtop show <id|name>          # everything about one session
@@ -36,6 +37,24 @@ wtop watch --status needs --json | while read -r event; do ./notify.sh "$event";
 
 Data goes to stdout and errors to stderr. Exit codes are `0` for success, `1` for failure, and `2` for a usage
 mistake. Color is used only in a terminal, and never when `NO_COLOR` is set.
+
+## Live view
+
+Bare `wtop` shows your sessions in the terminal and keeps them current. `--status` and `--folder` narrow it.
+
+| Key                          | Action                                                                |
+| ---------------------------- | --------------------------------------------------------------------- |
+| `q`, Ctrl-C                  | Quit                                                                  |
+| `j`, `k`, arrows, PgUp, PgDn | Move or scroll. The selection stays on its session when rows reorder. |
+| Enter                        | Details of the selected session, including conversation text          |
+| Esc                          | Back to the list                                                      |
+| `1` to `5`, `0`              | Show one status, in the order below, or all                           |
+| `r`                          | Refresh now                                                           |
+| `?`                          | Help                                                                  |
+
+Without a terminal (a pipe, or `TERM=dumb`), it prints the sessions once, as `wtop ls` does, and exits. With
+`NO_COLOR` there is no color or bold, and `>` marks the selection. Narrow terminals drop the ID column, then the folder.
+A `SIGTERM` or `SIGHUP` restores the terminal and then ends the process as usual.
 
 ## Statuses
 
@@ -116,7 +135,7 @@ result. It also keeps the `claude attach` command, although Claude Code
 - wazootop only reads. It never changes a session or sends data anywhere.
 - JSON output leaves out conversation text unless you pass `--full`. Titles, folder paths, and pull request links are
   included, and titles summarize the conversation.
-- `wtop show` and the web view display conversation text, since that is their purpose.
+- `wtop show`, the live view's details, and the web view display conversation text, since that is their purpose.
 - The web view listens on `127.0.0.1` only, rejects other `Host` headers, serves only `GET` requests, and its content
   security policy blocks loading anything external. Other programs on your computer can still read it.
 
@@ -129,10 +148,11 @@ The session list comes from `claude agents --json --all`. Everything else comes 
 src/claude/    reads Claude Code's list and files
 src/core/      the session record, grouping, ordering, and live updates
 src/commands/  the wtop commands
+src/tui/       the live terminal view
 src/web/       the web view
 ```
 
 ## Platforms
 
-Developed on Windows. CI runs the tests on Linux and Windows; reading real sessions on Linux and macOS has not been
-tried yet.
+Developed on Windows. CI runs the tests on Linux and Windows, including the live view in a pseudo-terminal. Reading
+real sessions on Linux and macOS, suspending with Ctrl-Z, and the legacy Windows console have not been tried yet.

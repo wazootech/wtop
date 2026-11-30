@@ -1,5 +1,6 @@
 // Finds and reads transcripts under ~/.claude/projects.
 import { readdir, stat } from "node:fs/promises";
+import { report } from "@/core/diagnostics.ts";
 import type { Details } from "@/core/session.ts";
 import { parseTranscript } from "./transcript.ts";
 
@@ -59,7 +60,7 @@ export function createTranscripts(claudeDir: string) {
       return details;
     } catch (error) {
       // A transcript deleted between finding and reading it is expected, not a failure.
-      if (!isMissing(error)) console.error(`wtop: cannot read ${path}: ${error}`);
+      if (!isMissing(error)) report(`wtop: cannot read ${path}: ${error}`);
       return { prs: [] };
     }
   }
