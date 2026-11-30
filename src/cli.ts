@@ -6,7 +6,7 @@ import { show } from "./commands/show.ts";
 import { watch } from "./commands/watch.ts";
 import { web } from "./commands/web.ts";
 
-const HELP = `wtop - see every coding agent session on this computer
+const HELP = `wtop - see your running and background coding agent sessions
 
 Usage: wtop <command> [options]
 

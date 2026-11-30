@@ -21,13 +21,20 @@ export async function countSubagents(transcriptPath: string): Promise<number> {
   }
 }
 
+const isMissing = (error: unknown) => error instanceof Error && "code" in error && error.code === "ENOENT";
+
 export function createTranscripts(claudeDir: string) {
   const paths = new Map<string, string>();
   const cache = new Map<string, { stamp: string; details: Details }>();
 
   async function find(sessionId: string): Promise<string | undefined> {
     const known = paths.get(sessionId);
-    if (known) return known;
+    if (known && (await Bun.file(known).exists())) return known;
+    // Claude Code deletes old transcripts, so drop what was remembered about one that is gone.
+    if (known) {
+      paths.delete(sessionId);
+      cache.delete(known);
+    }
     if (!/^[0-9a-f-]+$/i.test(sessionId)) return undefined;
     const projects = await readdir(`${claudeDir}/projects`, { withFileTypes: true }).catch(() => []);
     for (const project of projects) {
@@ -51,7 +58,8 @@ export function createTranscripts(claudeDir: string) {
       cache.set(path, { stamp, details });
       return details;
     } catch (error) {
-      console.error(`wtop: cannot read ${path}: ${error}`);
+      // A transcript deleted between finding and reading it is expected, not a failure.
+      if (!isMissing(error)) console.error(`wtop: cannot read ${path}: ${error}`);
       return { prs: [] };
     }
   }
