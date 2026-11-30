@@ -68,7 +68,8 @@ function onKeys(app: App, view: View, quit: () => void) {
 function onUpdate(app: App, view: View, fail: (error: Error) => void) {
   return (update: Update) => {
     if (!("error" in update)) {
-      view.change((state) => withSessions(state, update.sessions.filter(app.matches), Date.now()));
+      const shown = update.sessions.filter(app.matches);
+      view.change((state) => withSessions(state, shown, Date.now(), update.layout));
     } else if (view.loaded()) view.change((state) => ({ ...state, error: update.error }));
     else fail(new Error(update.error));
   };

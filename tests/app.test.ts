@@ -2,6 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { top } from "@/commands/top.ts";
 import { report } from "@/core/diagnostics.ts";
 import type { Listener, Update } from "@/core/feed.ts";
+import { defaultLayout } from "@/core/layout.ts";
 import type { Session } from "@/core/session.ts";
 import { runView } from "@/tui/app.ts";
 import type { Screen } from "@/tui/terminal.ts";
@@ -117,7 +118,8 @@ test("prints once, in listing order, without a terminal", async () => {
   const write = spyOn(process.stdout, "write").mockImplementation(() => true);
   try {
     const collect = async () => [sessions[1]!, sessions[0]!];
-    await top(["--status", "needs,recent"], { interactive: () => false, collector: () => collect });
+    const arranger = () => async (found: Session[]) => defaultLayout(found);
+    await top(["--status", "needs,recent"], { interactive: () => false, collector: () => collect, arranger });
     const printed = write.mock.calls.map((call) => String(call[0])).join("");
     expect(printed.indexOf("First")).toBeLessThan(printed.indexOf("Second"));
     expect(printed).not.toContain("approve it");

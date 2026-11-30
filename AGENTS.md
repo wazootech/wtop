@@ -18,7 +18,7 @@ worktrees for all changes.
 - wazootop only reads. Conversation text stays out of JSON unless `--full` is passed.
 - Claude Code's files are untrusted and undocumented: narrow them from `unknown`, and treat every field as optional.
 - Only `src/claude/` knows Claude Code's formats.
-- No runtime dependencies.
+- No runtime dependencies. `jq` is the one optional exception, needed only for custom panels.
 - Import across folders with the `@/` alias for `src/`, never `../`. `lint:imports` enforces it.
 - Never commit real session data, including in tests and screenshots.
 

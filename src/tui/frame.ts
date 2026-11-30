@@ -3,11 +3,12 @@ import { STATUSES } from "@/core/session.ts";
 import { describe } from "@/output/detail.ts";
 import { plain, type Style } from "@/output/text.ts";
 import { cut, width, wrap } from "@/output/width.ts";
-import { fitColumns, headings, MIN_COLUMNS, row } from "./list.ts";
+import { listBody } from "./body.ts";
+import { MIN_COLUMNS } from "./list.ts";
 import { selectedIndex, type State, visible } from "./state.ts";
 
 const MIN_ROWS = 5;
-const HINTS = "q quit  j/k move  enter details  1-5 filter  0 all  ? help";
+const hints = (digits: string) => `q quit  j/k move  enter details  ${digits}  0 all  ? help`;
 const DETAIL_HINTS = "esc back  j/k scroll  q quit";
 const HELP = [
   "q, Ctrl-C      quit",
@@ -15,8 +16,8 @@ const HELP = [
   "PgUp, PgDn     move a page",
   "Enter          details of the selected session",
   "Esc            back to the list",
-  "1-5            show one status: needs, working, recent, parked, done",
-  "0              show every status",
+  "1-9            show one panel; by default needs, working, recent, parked, done",
+  "0              show every panel",
   "r              refresh now",
   "?              show or hide this help",
 ];
@@ -42,7 +43,8 @@ function header(state: State, columns: number): string {
     count: state.sessions.filter((session) => session.status === status).length,
   }));
   const total = `${state.sessions.length} session${state.sessions.length === 1 ? "" : "s"}`;
-  const showing = state.filter ? `   showing ${state.filter}` : "";
+  const panel = state.filter ? state.layout?.panels[state.filter - 1] : undefined;
+  const showing = panel ? `   showing ${panel.status ?? plain(panel.name)}` : "";
   const at = new Date(state.updatedAt ?? 0).toLocaleTimeString("en-GB");
   const line = (listed: typeof counts) => {
     const detail = listed.map(({ status, count }) => `${count} ${status}`).join(", ");
@@ -57,21 +59,6 @@ function footer(state: State, hints: string): string {
   return state.notice ? plain(state.notice) : hints;
 }
 
-/** Keeps the selected row on screen while moving the list as little as possible. */
-function listBody(state: State, size: Size, style: Style) {
-  const rows = visible(state);
-  const page = size.rows - 3; // header, column headings, footer
-  const index = selectedIndex(state);
-  const lowest = Math.max(0, index - page + 1);
-  const top = Math.max(0, Math.min(Math.max(state.top, lowest), index, rows.length - page));
-  const columns = fitColumns(size.columns, rows);
-  const body = rows.slice(top, top + page).map((s, i) => row(s, top + i === index, columns, style));
-  if (state.loaded && !rows.length) body.push("  No sessions to show.");
-  const below = Math.max(0, rows.length - top - page);
-  const hidden = top || below ? `${top} above, ${below} below   ` : "";
-  return { lines: [headings(columns), ...body], page, state: { ...state, top }, hints: `${hidden}${HINTS}` };
-}
-
 function detailBody(state: State, size: Size, style: Style) {
   const session = visible(state)[selectedIndex(state)];
   const text = session ? describe(session, style.now).flatMap((line) => wrap(line, size.columns)) : [];
@@ -82,7 +69,10 @@ function detailBody(state: State, size: Size, style: Style) {
 
 function body(state: State, size: Size, style: Style) {
   if (state.view === "detail") return detailBody(state, size, style);
-  if (state.view === "list") return listBody(state, size, style);
+  if (state.view === "list") {
+    const list = listBody(state, size, style);
+    return { ...list, hints: `${list.hidden}${hints(state.layout?.custom ? "1-9 panel" : "1-5 filter")}` };
+  }
   const page = size.rows - 2;
   return { lines: HELP.slice(0, page), page, state, hints: "esc back  q quit" };
 }

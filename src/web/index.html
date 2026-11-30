@@ -410,8 +410,9 @@
         font-size: var(--small);
         line-height: 1.375rem;
       }
-      /* The status word is hidden from sight only: the shape shows the status, and screen readers still hear it. */
-      [data-density="compact"] .word {
+      /* Under the default panels the status word is hidden from sight only: the shape and the group heading show it, and
+         screen readers still hear it. Custom panels mix statuses, so they keep the word. */
+      [data-density="compact"] main:not(.custom) .word {
         position: absolute;
         width: 1px;
         height: 1px;
@@ -426,10 +427,19 @@
         [data-density="compact"] .panel {
           padding-left: calc(2rem + 32px);
         }
+        [data-density="compact"] main.custom .session > summary {
+          grid-template-columns: 1rem 7rem minmax(0, 1fr) minmax(0, 9rem) 6.5rem;
+        }
+        [data-density="compact"] main.custom .panel {
+          padding-left: calc(8rem + 32px);
+        }
       }
       @container (min-width: 62rem) {
         [data-density="compact"] .session > summary {
           grid-template-columns: 1rem 1rem minmax(0, 2fr) minmax(0, 4fr) 9rem 6.5rem;
+        }
+        [data-density="compact"] main.custom .session > summary {
+          grid-template-columns: 1rem 7rem minmax(0, 2fr) minmax(0, 4fr) 9rem 6.5rem;
         }
       }
       @media (pointer: fine) {
@@ -509,6 +519,7 @@
       const openRows = new Set(); // keys of the sessions whose details are open
       const openGroups = { needs: true, working: true, recent: true, parked: false, done: false };
       let sessions = [];
+      let layout; // which panel each session belongs in, as decided by the server
       let asks; // session key -> what it is waiting for; undefined until the first data arrives
       let redrawLater = false;
       let muted = false;
@@ -694,24 +705,46 @@
         return node;
       }
 
-      function section(group, list, filtering) {
+      const statusGroup = (session) => GROUPS.find((group) => group.status === session.status);
+
+      function panelGroups() {
+        if (!layout?.custom) return GROUPS.map((group) => ({ ...group, id: group.status }));
+        return layout.panels.map((panel) => ({
+          id: `p:${panel.name}`,
+          name: panel.name,
+          keys: panel.keys,
+          collapsed: panel.collapsed,
+          empty: "No session matches this panel.",
+        }));
+      }
+
+      /** The sessions in a section, in order. A custom panel's order comes from the server. */
+      function members(group, shown) {
+        if (group.keys) {
+          const byKey = new Map(shown.map((session) => [session.key, session]));
+          return group.keys.flatMap((key) => byKey.get(key) ?? []);
+        }
         // Whoever has waited longest comes first; everything else shows the latest activity first.
         const order =
           group.status === "needs"
             ? (a, b) => (a.waitingSince || Infinity) - (b.waitingSince || Infinity)
             : (a, b) => (b.lastActivity || 0) - (a.lastActivity || 0);
+        return shown.filter((session) => session.status === group.status).sort(order);
+      }
+
+      function section(group, list, filtering) {
         const summary = el("summary", {}, [
-          el("h2", {}, [mark(group), ` ${group.name} (${list.length})`]),
+          el("h2", {}, [group.mark && mark(group), `${group.mark ? " " : ""}${group.name} (${list.length})`]),
           group.hint && el("span", { className: "hint", textContent: group.hint }),
         ]);
-        summary.dataset.focus = `g:${group.status}`;
-        const node = el("details", { className: "group", open: openGroups[group.status] }, [
+        summary.dataset.focus = `g:${group.id}`;
+        const node = el("details", { className: "group", open: openGroups[group.id] ?? !group.collapsed }, [
           summary,
-          ...list.sort(order).map((session) => row(session, group)),
+          ...list.map((session) => row(session, statusGroup(session))),
           !list.length && !filtering && el("p", { className: "empty", textContent: group.empty }),
         ]);
-        node.dataset.status = group.status;
-        node.addEventListener("toggle", () => (openGroups[group.status] = node.open));
+        if (group.status) node.dataset.status = group.status;
+        node.addEventListener("toggle", () => (openGroups[group.id] = node.open));
         return node;
       }
 
@@ -734,17 +767,12 @@
         const active = board.contains(document.activeElement) ? document.activeElement : undefined;
         const focused = active?.dataset.focus;
         const focusVisible = active?.matches(":focus-visible");
+        board.classList.toggle("custom", Boolean(layout?.custom));
         board.replaceChildren(
           ...(filtering && !shown.length
             ? [el("p", { className: "empty", textContent: "No session matches the search and folder filter." })]
             : []),
-          ...GROUPS.map((group) =>
-            section(
-              group,
-              shown.filter((s) => s.status === group.status),
-              filtering,
-            ),
-          ),
+          ...panelGroups().map((group) => section(group, members(group, shown), filtering)),
         );
         if (!focused) return;
         let again = board.querySelector(`[data-focus="${CSS.escape(focused)}"]`);
@@ -778,7 +806,10 @@
         window.focus();
         search.value = "";
         folder.value = "";
-        openGroups[session.status] = true;
+        const holder = panelGroups().find((group) =>
+          group.keys ? group.keys.includes(session.key) : group.status === session.status,
+        );
+        if (holder) openGroups[holder.id] = true;
         openRows.add(session.key);
         render();
         const node = document.getElementById(`s-${session.key}`);
@@ -854,13 +885,18 @@
         const data = JSON.parse(event.data);
         if (data.error) return showError(data.error);
         sessions = data.sessions;
+        layout = data.layout;
         announce(sessions);
         const waiting = asks.size;
         document.title = waiting ? `(${waiting}) wazootop` : "wazootop";
         updateFolders();
         redraw();
-        status.className = "";
-        status.textContent = `Live · ${new Date().toLocaleTimeString()} · read-only`;
+        const problem = layout?.error;
+        status.className = problem ? "error" : "";
+        const time = new Date().toLocaleTimeString();
+        status.textContent = problem
+          ? `Live · ${time} · Using the default panels. ${problem}`
+          : `Live · ${time} · read-only`;
       };
       stream.onopen = () => {
         status.className = "";

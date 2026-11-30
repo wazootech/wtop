@@ -9,6 +9,7 @@ export class UsageError extends Error {}
 export const FILTER_OPTIONS = {
   status: { type: "string", multiple: true },
   folder: { type: "string" },
+  config: { type: "string" },
   json: { type: "boolean" },
   full: { type: "boolean" },
 } satisfies ParseArgsOptionsConfig;

@@ -31,6 +31,7 @@ Printed by `wtop ls --json` and `wtop show <id> --json`.
 | `pullRequests`  | string[] | Linked pull request URLs, most recent first                   |
 | `attach`        | string   | Command that opens a background session                       |
 | `messages`      | object   | Only with `--full`                                            |
+| `panel`         | string   | The panel, with custom panels or `wtop ls --panel`            |
 
 `messages` can hold `needs`, `nextStep`, `recap`, `lastPrompt`, `lastReply`, `currentStep`, `detail`, and `problem`
 (the error text). All are strings taken from the conversation. Long ones are cut off.
