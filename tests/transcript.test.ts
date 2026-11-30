@@ -1,25 +1,13 @@
 import { expect, test } from "bun:test";
-import { bucketFor, changeKind, PARKED_AFTER_MS, parseTimeline, parseTranscript, splitRecap } from "./collect.ts";
+import { changeKind } from "@/claude/changes.ts";
+import { parseTimeline } from "@/claude/jobs.ts";
+import { splitRecap } from "@/claude/recap.ts";
+import { parseTranscript } from "@/claude/transcript.ts";
+import { assistant, line } from "./records.ts";
 
-const line = (record: object) => JSON.stringify(record);
-const reply = (text: string, timestamp: string, extra: object = {}) =>
-  line({ type: "assistant", timestamp, message: { content: [{ type: "text", text }] }, ...extra });
 const prompt = (content: string, timestamp: string) => line({ type: "user", timestamp, message: { content } });
 const recap = (content: string, timestamp: string) =>
   line({ type: "system", subtype: "away_summary", content, timestamp });
-
-test("sorts sessions into buckets", () => {
-  const now = 10 * PARKED_AFTER_MS;
-  const fresh = now - 1000;
-  const old = now - PARKED_AFTER_MS - 1;
-  expect(bucketFor({ kind: "interactive", status: "idle" }, fresh, now)).toBe("recent");
-  expect(bucketFor({ kind: "interactive", status: "idle" }, old, now)).toBe("parked");
-  expect(bucketFor({ kind: "interactive", status: "busy" }, old, now)).toBe("working");
-  expect(bucketFor({ kind: "interactive", status: "waiting" }, old, now)).toBe("needs");
-  expect(bucketFor({ kind: "background", state: "blocked" }, old, now)).toBe("needs");
-  expect(bucketFor({ kind: "background", state: "done" }, old, now)).toBe("done");
-  expect(bucketFor({ kind: "background", state: "done", status: "busy" }, old, now)).toBe("working");
-});
 
 test("knows which file changes matter", () => {
   expect(changeKind("sessions\\123.json")).toBe("list");
@@ -43,10 +31,10 @@ test("pulls the next step out of a recap", () => {
 });
 
 test("keeps a recap only while it is newer than the last reply", () => {
-  const first = reply("one", "2026-01-01T00:00:00Z");
+  const first = assistant("one", "2026-01-01T00:00:00Z");
   const summary = recap("summary", "2026-01-01T00:05:00Z");
   expect(parseTranscript([first, summary]).recap).toBe("summary");
-  expect(parseTranscript([first, summary, reply("two", "2026-01-01T00:10:00Z")]).recap).toBeUndefined();
+  expect(parseTranscript([first, summary, assistant("two", "2026-01-01T00:10:00Z")]).recap).toBeUndefined();
 });
 
 test("ignores subagent replies and bad lines, and lists each pull request once", () => {
@@ -54,8 +42,9 @@ test("ignores subagent replies and bad lines, and lists each pull request once",
     line({ type: "pr-link", prNumber, prRepository: "o/r", prUrl: `https://example.com/${prNumber}` });
   const result = parseTranscript([
     "{cut off",
-    reply("main", "2026-01-01T00:00:00Z"),
-    reply("subagent", "2026-01-01T00:01:00Z", { isSidechain: true }),
+    "null",
+    assistant("main", "2026-01-01T00:00:00Z"),
+    assistant("subagent", "2026-01-01T00:01:00Z", { isSidechain: true }),
     pr(1),
     pr(2),
     pr(1),
@@ -76,11 +65,11 @@ test("reports the model and context size, including right after compaction", () 
 
 test("flags an interrupted or failed turn until the session moves on", () => {
   const stopped = prompt("[Request interrupted by user]", "2026-01-01T00:00:00Z");
-  const failed = reply("API Error: offline", "2026-01-01T00:01:00Z", { isApiErrorMessage: true });
+  const failed = assistant("API Error: offline", "2026-01-01T00:01:00Z", { isApiErrorMessage: true });
   expect(parseTranscript([stopped]).problem).toEqual({ kind: "interrupted" });
   expect(parseTranscript([failed]).problem).toEqual({ kind: "error", text: "API Error: offline" });
   expect(parseTranscript([stopped, prompt("go on", "2026-01-01T00:02:00Z")]).problem).toBeUndefined();
-  expect(parseTranscript([failed, reply("done", "2026-01-01T00:03:00Z")]).problem).toBeUndefined();
+  expect(parseTranscript([failed, assistant("done", "2026-01-01T00:03:00Z")]).problem).toBeUndefined();
 });
 
 test("finds when a job started waiting", () => {

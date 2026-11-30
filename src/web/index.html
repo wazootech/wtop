@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>wazootop</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f6f5f2;
+        --card: #fff;
+        --text: #1d1c1a;
+        --muted: #6b6862;
+        --line: #e2dfd8;
+        --needs: #b45309;
+        --working: #1d6fd6;
+        --recent: #77736b;
+        --parked: #b3aea4;
+        --done: #2f7d4f;
+        --error: #b3261e;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #171614;
+          --card: #211f1c;
+          --text: #ebe8e1;
+          --muted: #a29e95;
+          --line: #35322d;
+          --needs: #f0a449;
+          --working: #6bb0ff;
+          --recent: #948f86;
+          --parked: #55514a;
+          --done: #6cc692;
+          --error: #ff8a80;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 20px 16px 60px;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.5 system-ui,
+          "Segoe UI",
+          sans-serif;
+      }
+      main,
+      header {
+        max-width: 1280px;
+        margin: 0 auto;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 auto 0 0;
+      }
+      input,
+      select,
+      button {
+        font: inherit;
+        color: inherit;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 5px 10px;
+      }
+      button {
+        cursor: pointer;
+      }
+      #status {
+        width: 100%;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      #status.error {
+        color: var(--needs);
+        font-weight: 600;
+      }
+      summary {
+        cursor: pointer;
+        margin: 24px 0 10px;
+        font-weight: 600;
+        font-size: 15px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
+        gap: 12px;
+      }
+      article {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-left: 4px solid var(--accent);
+        border-radius: 8px;
+        padding: 12px 14px;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      article h2 {
+        font-size: 14px;
+        margin: 0;
+      }
+      .meta {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .label {
+        color: var(--muted);
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-top: 10px;
+      }
+      .text {
+        white-space: pre-wrap;
+        cursor: pointer;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 4;
+        overflow: hidden;
+      }
+      .text.open {
+        display: block;
+      }
+      .needs-text {
+        color: var(--needs);
+        font-weight: 600;
+      }
+      .next-text {
+        font-weight: 600;
+      }
+      .problem {
+        color: var(--error);
+        font-weight: 600;
+        margin-top: 8px;
+      }
+      .links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 10px;
+        font-size: 12px;
+        align-items: center;
+      }
+      a {
+        color: var(--working);
+      }
+      .empty {
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>wazootop</h1>
+      <input id="search" type="search" placeholder="Search" aria-label="Search sessions" />
+      <select id="folder" aria-label="Folder">
+        <option value="">All folders</option>
+      </select>
+      <button id="notify" type="button" hidden></button>
+      <div id="status">Connecting…</div>
+    </header>
+    <main id="board"></main>
+    <script>
+      const GROUPS = [
+        ["needs", "Needs you", "oldest first"],
+        ["working", "Working"],
+        ["recent", "Recent", "idle, active in the last day"],
+        ["parked", "Parked", "idle for over a day"],
+        ["done", "Done"],
+      ];
+      const board = document.getElementById("board");
+      const search = document.getElementById("search");
+      const folder = document.getElementById("folder");
+      const status = document.getElementById("status");
+      const notifyButton = document.getElementById("notify");
+      const openText = new Set();
+      const openGroups = { needs: true, working: true, recent: true, parked: false, done: false };
+      let sessions = [];
+      let asks; // session key -> what it is waiting for; undefined until the first data arrives
+      let redrawLater = false;
+      let muted = false;
+      try {
+        muted = localStorage.getItem("notifications") === "off";
+      } catch {
+        /* storage is only a convenience */
+      }
+
+      // All session content is set through textContent, never parsed as HTML.
+      function el(tag, props = {}, children = []) {
+        const node = Object.assign(document.createElement(tag), props);
+        node.append(...children.filter(Boolean));
+        return node;
+      }
+
+      function age(time) {
+        const minutes = Math.floor((Date.now() - time) / 60000);
+        if (minutes < 1) return "<1m";
+        if (minutes < 60) return `${minutes}m`;
+        if (minutes < 1440) return `${Math.floor(minutes / 60)}h`;
+        return `${Math.floor(minutes / 1440)}d`;
+      }
+
+      function vitals(session) {
+        const tokens = session.contextTokens;
+        return [
+          session.status === "needs" && session.waitingSince && `waiting ${age(session.waitingSince)}`,
+          session.lastActivity ? `active ${age(session.lastActivity)} ago` : "no activity yet",
+          session.model?.replace(/^claude-/, ""),
+          tokens &&
+            `${tokens < 1000 ? tokens : `${Math.round(tokens / 1000)}k`} context${session.compacted ? " after compaction" : ""}`,
+          session.subagents && `${session.subagents} subagent${session.subagents === 1 ? "" : "s"}`,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+      }
+
+      function problemLine({ status, problem }) {
+        if (!problem || status === "working") return undefined;
+        const text =
+          problem.kind === "interrupted" ? "Interrupted before it finished" : problem.text || "Ended with an error";
+        return el("div", { className: "problem", textContent: text.slice(0, 200) });
+      }
+
+      function block(session, field, label, text, extra = "") {
+        if (!text) return [];
+        const id = `${session.key}:${field}`;
+        const body = el("div", {
+          className: `text ${extra} ${openText.has(id) ? "open" : ""}`,
+          textContent: text,
+          title: "Click to expand or collapse",
+        });
+        body.addEventListener("click", () => {
+          if (getSelection().toString()) return;
+          body.classList.toggle("open") ? openText.add(id) : openText.delete(id);
+        });
+        return [el("div", { className: "label", textContent: label }), body];
+      }
+
+      function card(session) {
+        const where = session.kind === "background" ? "background" : "terminal";
+        const meta = [session.folder, session.name, where, session.state];
+        const node = el("article", { id: `s-${session.key}` }, [
+          el("h2", { textContent: session.title || session.name }),
+          el("div", { className: "meta", textContent: meta.join(" · "), title: session.cwd }),
+          el("div", { className: "meta", textContent: vitals(session) }),
+          problemLine(session),
+          ...block(session, "needs", "Waiting on you", session.needs, "needs-text"),
+          ...block(session, "next", "Next step", session.nextStep, "next-text"),
+          ...(session.status === "working" ? block(session, "step", "Latest step", session.currentStep) : []),
+          ...(session.recap
+            ? block(session, "recap", "Recap", session.recap)
+            : session.nextStep
+              ? []
+              : block(session, "reply", "Claude last said", session.lastReply || session.detail)),
+          ...block(session, "prompt", "Your last message", session.lastPrompt),
+        ]);
+        node.style.setProperty("--accent", `var(--${session.status})`);
+        const links = session.prs.map((pr) =>
+          el("a", { href: pr.url, textContent: pr.label, target: "_blank", rel: "noreferrer" }),
+        );
+        if (session.attach) {
+          const copy = el("button", { textContent: `Copy: ${session.attach}` });
+          copy.addEventListener("click", async () => {
+            await navigator.clipboard.writeText(session.attach);
+            copy.textContent = "Copied";
+          });
+          links.push(copy);
+        }
+        if (links.length) node.append(el("div", { className: "links" }, links));
+        return node;
+      }
+
+      function render() {
+        const query = search.value.trim().toLowerCase();
+        const shown = sessions.filter(
+          (s) =>
+            (!folder.value || s.folder === folder.value) &&
+            (!query ||
+              [s.title, s.name, s.folder, s.needs, s.nextStep, s.recap, s.lastReply, s.lastPrompt, s.detail]
+                .join(" ")
+                .toLowerCase()
+                .includes(query)),
+        );
+        board.replaceChildren(
+          ...GROUPS.map(([bucket, heading, hint]) => {
+            // Whoever has waited longest comes first; everything else shows the latest activity first.
+            const order =
+              bucket === "needs"
+                ? (a, b) => (a.waitingSince || Infinity) - (b.waitingSince || Infinity)
+                : (a, b) => (b.lastActivity || 0) - (a.lastActivity || 0);
+            const list = shown.filter((s) => s.status === bucket).sort(order);
+            const group = el("details", { open: openGroups[bucket] }, [
+              el("summary", { textContent: `${heading} (${list.length})${hint ? ` · ${hint}` : ""}` }),
+              list.length
+                ? el("div", { className: "grid" }, list.map(card))
+                : el("div", { className: "empty", textContent: "Nothing here." }),
+            ]);
+            group.addEventListener("toggle", () => (openGroups[bucket] = group.open));
+            return group;
+          }),
+        );
+      }
+
+      function updateFolders() {
+        const selected = folder.value;
+        const names = [...new Set(sessions.map((s) => s.folder))].sort();
+        folder.replaceChildren(
+          el("option", { value: "", textContent: "All folders" }),
+          ...names.map((name) => el("option", { value: name, textContent: name })),
+        );
+        folder.value = names.includes(selected) ? selected : "";
+      }
+
+      // Redrawing would clear a text selection, so wait until the selection is gone.
+      function redraw() {
+        redrawLater = !getSelection().isCollapsed;
+        if (!redrawLater) render();
+      }
+
+      function notificationsOn() {
+        return "Notification" in window && Notification.permission === "granted" && !muted;
+      }
+
+      function showCard(session) {
+        window.focus();
+        search.value = "";
+        folder.value = "";
+        openGroups[session.status] = true;
+        render();
+        document.getElementById(`s-${session.key}`)?.scrollIntoView({ block: "center" });
+      }
+
+      function notify(session, ask) {
+        const note = new Notification(`Needs you: ${session.title || session.name}`, {
+          body: `${session.folder} · ${ask || "waiting for your input"}`.slice(0, 200),
+          tag: session.key,
+          requireInteraction: true,
+        });
+        note.onclick = () => {
+          showCard(sessions.find((s) => s.key === session.key) ?? session);
+          note.close();
+        };
+      }
+
+      // Notifies when a session starts needing you, or asks for something new. What was already waiting when the page
+      // opened stays quiet.
+      function announce(list) {
+        const next = new Map();
+        for (const session of list) {
+          if (session.status !== "needs") continue;
+          const previous = asks?.get(session.key);
+          const ask = session.needs || previous || "";
+          next.set(session.key, ask);
+          const isNew = previous === undefined || (previous !== "" && ask !== previous);
+          if (asks && isNew && notificationsOn()) notify(session, ask);
+        }
+        asks = next;
+      }
+
+      function updateNotifyButton() {
+        if (!("Notification" in window)) return;
+        notifyButton.hidden = false;
+        notifyButton.disabled = Notification.permission === "denied";
+        notifyButton.textContent =
+          Notification.permission === "denied"
+            ? "Notifications blocked in browser"
+            : Notification.permission === "default"
+              ? "Turn on notifications"
+              : `Notifications: ${muted ? "off" : "on"}`;
+      }
+
+      notifyButton.addEventListener("click", async () => {
+        if (Notification.permission === "default") {
+          muted = false;
+          await Notification.requestPermission();
+        } else {
+          muted = !muted;
+        }
+        try {
+          localStorage.setItem("notifications", muted ? "off" : "on");
+        } catch {
+          /* storage is only a convenience */
+        }
+        updateNotifyButton();
+        if (notificationsOn()) {
+          new Notification("Notifications are on", { body: "Keep this tab open to hear when a session needs you." });
+        }
+      });
+
+      function showError(message) {
+        status.className = "error";
+        status.textContent = `Not updating, showing the last data. ${message}`;
+      }
+
+      // Server-sent events arrive promptly even in a background tab, and the browser reconnects by itself.
+      const stream = new EventSource("/api/stream");
+      stream.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        if (data.error) return showError(data.error);
+        sessions = data.sessions;
+        announce(sessions);
+        const waiting = asks.size;
+        document.title = waiting ? `(${waiting}) wazootop` : "wazootop";
+        updateFolders();
+        redraw();
+        status.className = "";
+        status.textContent = `Live · last change ${new Date().toLocaleTimeString()} · read-only`;
+      };
+      stream.onopen = () => {
+        status.className = "";
+        status.textContent = "Live · read-only";
+      };
+      stream.onerror = () => showError("The dashboard server is not responding.");
+
+      search.addEventListener("input", render);
+      folder.addEventListener("change", render);
+      document.addEventListener("selectionchange", () => {
+        if (redrawLater) redraw();
+      });
+      setInterval(redraw, 60000); // keeps the "5m ago" labels current
+      updateNotifyButton();
+    </script>
+  </body>
+</html>
