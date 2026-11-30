@@ -74,9 +74,11 @@ A `SIGTERM` or `SIGHUP` restores the terminal and then ends the process as usual
 
 ## Web view
 
-The web view groups the same sessions by status, one row each: title, status, folder, age, and one line saying what it
-is waiting on or doing next. An interrupted or failed session is marked on its row. Open a row for the full text, model,
-context size, subagents, pull request links, and the command that opens a background session.
+The web view groups the same sessions by status, one row each. It opens in a compact view that fits more on screen;
+the **View** button switches to a comfortable one, and your browser remembers the choice. Each row shows title,
+status, folder, age, and one line saying what it is waiting on or doing next. In the compact view a row's status is its
+shape, named by the group heading. An interrupted or failed session is marked on its row. Open a row for the full text,
+model, context size, subagents, pull request links, and the command that opens a background session.
 
 It updates live, with search (including text in closed rows), a folder filter, and desktop notifications when a session
 starts needing you. Clicking a notification opens that session. Notifications need the tab to stay open.

@@ -100,7 +100,9 @@ test("the web view answers local GET requests only", async () => {
   const server = serve(feed, 0);
   const url = `http://127.0.0.1:${server.port}`;
   try {
-    expect(await (await fetch(url)).text()).toContain("<title>wazootop</title>");
+    const page = await (await fetch(url)).text();
+    expect(page).toContain("<title>wazootop</title>");
+    expect(page).toContain('<html lang="en" data-density="compact">');
     expect((await fetch(url, { headers: { host: "evil.example" } })).status).toBe(403);
     expect((await fetch(url, { method: "POST" })).status).toBe(405);
     for (const image of ["favicon.svg", "wazoo.svg", "wazoo-light.svg"]) {
