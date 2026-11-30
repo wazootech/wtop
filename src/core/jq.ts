@@ -19,17 +19,29 @@ async function run(jq: string, program: string, input: string): Promise<unknown>
     stdin: new Blob([input]),
     stdout: "pipe",
     stderr: "pipe",
-    timeout: TIMEOUT_MS,
     windowsHide: true,
   });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  if (child.signalCode) throw new Error(`jq took longer than ${TIMEOUT_MS / 1000}s`);
+  const finished = Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+  const expired = Promise.withResolvers<never>();
+  const timer = setTimeout(() => {
+    stop(child);
+    expired.reject(new Error(`jq took longer than ${TIMEOUT_MS / 1000}s`));
+  }, TIMEOUT_MS);
+  const [stdout, stderr, code] = await Promise.race([finished, expired.promise]).finally(() => clearTimeout(timer));
   if (code !== 0) throw new Error(stderr.trim().split("\n").slice(0, 3).join(" ").slice(0, 300));
   return JSON.parse(stdout);
+}
+
+/**
+ * On Windows `jq` can be a launcher that starts the real program, as some package managers install it. Stopping only
+ * the launcher would leave the query running and its output open, so the whole process tree is stopped.
+ */
+function stop(child: { pid: number; kill: () => void }): void {
+  if (process.platform === "win32") {
+    const tree = ["taskkill", "/T", "/F", "/PID", String(child.pid)];
+    Bun.spawnSync(tree, { stdout: "ignore", stderr: "ignore", windowsHide: true });
+  }
+  child.kill();
 }
 
 const isKeys = (value: unknown): value is string[] =>
@@ -37,6 +49,10 @@ const isKeys = (value: unknown): value is string[] =>
 
 /** Names the first panel whose query fails on its own, to say which one to fix. */
 async function blame(jq: string, specs: PanelSpec[], input: string, error: unknown): Promise<Error> {
+  const [only, ...others] = specs;
+  // With one panel there is nothing to search, and a slow query need not run twice.
+  if (only && !others.length)
+    return new Error(`panel "${only.name}": ${error instanceof Error ? error.message : error}`);
   for (const spec of specs) {
     const own = await run(jq, jqProgram([spec]), input).then(
       () => undefined,
