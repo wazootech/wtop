@@ -7,29 +7,35 @@
     <style>
       :root {
         color-scheme: light dark;
-        --bg: #f6f5f2;
-        --card: #fff;
-        --text: #1d1c1a;
-        --muted: #6b6862;
-        --line: #e2dfd8;
-        --needs: #b45309;
-        --working: #1d6fd6;
-        --recent: #77736b;
-        --parked: #b3aea4;
-        --done: #2f7d4f;
+        --bg: #fafafa;
+        --surface: #ffffff;
+        --text: #1a1a1a;
+        --muted: #555555;
+        --line: #d9d9d9;
+        --control-line: #767676;
+        --link: #1558b0;
+        --needs: #8f4700;
+        --working: #1558b0;
+        --recent: #333333;
+        --parked: #555555;
+        --done: #1e6b3a;
         --error: #b3261e;
+        --radius: 8px;
+        --small: 0.875rem;
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --bg: #171614;
-          --card: #211f1c;
-          --text: #ebe8e1;
-          --muted: #a29e95;
-          --line: #35322d;
+          --bg: #121212;
+          --surface: #1c1c1c;
+          --text: #e6e6e6;
+          --muted: #a8a8a8;
+          --line: #363636;
+          --control-line: #7a7a7a;
+          --link: #8cbcff;
           --needs: #f0a449;
-          --working: #6bb0ff;
-          --recent: #948f86;
-          --parked: #55514a;
+          --working: #8cbcff;
+          --recent: #d0d0d0;
+          --parked: #a8a8a8;
           --done: #6cc692;
           --error: #ff8a80;
         }
@@ -39,150 +45,346 @@
       }
       body {
         margin: 0;
-        padding: 20px 16px 60px;
+        padding: 8px 16px 48px;
         background: var(--bg);
         color: var(--text);
         font:
-          14px/1.5 system-ui,
+          1rem/1.5 system-ui,
           "Segoe UI",
           sans-serif;
+        overflow-wrap: anywhere;
       }
-      main,
-      header {
-        max-width: 1280px;
+      header,
+      main {
+        max-width: 80rem;
         margin: 0 auto;
       }
       header {
         display: flex;
         flex-wrap: wrap;
-        gap: 10px;
+        gap: 8px;
         align-items: center;
       }
+      h1,
+      h2,
+      h3 {
+        margin: 0;
+        line-height: 1.3;
+        text-wrap: balance;
+      }
       h1 {
-        font-size: 20px;
-        margin: 0 auto 0 0;
+        font-size: 1.5rem;
+      }
+      h2 {
+        display: inline;
+        font-size: 1.25rem;
+      }
+      h3 {
+        font-size: 1rem;
+        font-weight: 600;
       }
       input,
       select,
       button {
         font: inherit;
         color: inherit;
-        background: var(--card);
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        padding: 5px 10px;
+        background: var(--surface);
+        border: 1px solid var(--control-line);
+        border-radius: var(--radius);
+        min-height: 36px;
+        padding: 4px 12px;
+      }
+      input,
+      select {
+        flex: 0 1 14rem;
+        min-width: 0;
       }
       button {
-        cursor: pointer;
+        text-align: left;
       }
       #status {
-        width: 100%;
+        flex: 1 1 12rem;
+        margin-left: 8px;
         color: var(--muted);
-        font-size: 12px;
+        font-size: var(--small);
       }
       #status.error {
-        color: var(--needs);
+        color: var(--error);
         font-weight: 600;
       }
+      @media (max-width: 40rem) {
+        input {
+          flex-basis: 100%;
+        }
+        select {
+          flex: 1 1 10rem;
+        }
+      }
+      ::placeholder {
+        color: var(--muted);
+        opacity: 1;
+      }
+      button,
+      select,
       summary {
         cursor: pointer;
-        margin: 24px 0 10px;
-        font-weight: 600;
-        font-size: 15px;
       }
-      .grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
-        gap: 12px;
-      }
-      article {
-        background: var(--card);
-        border: 1px solid var(--line);
-        border-left: 4px solid var(--accent);
-        border-radius: 8px;
-        padding: 12px 14px;
-        min-width: 0;
-        overflow-wrap: anywhere;
-      }
-      article h2 {
-        font-size: 14px;
-        margin: 0;
-      }
-      .meta {
+      button:disabled {
+        cursor: default;
         color: var(--muted);
-        font-size: 12px;
+      }
+      a {
+        color: var(--link);
+        padding: 4px 0;
+      }
+      :focus-visible {
+        outline: 2px solid var(--link);
+        outline-offset: 2px;
+      }
+      main {
+        container-type: inline-size;
+      }
+      .group {
+        margin-top: 12px;
+      }
+      .group > summary {
+        padding: 4px 0;
+      }
+      .hint {
+        margin-left: 12px;
+        color: var(--muted);
+        font-size: var(--small);
+      }
+      .empty {
+        margin: 4px 0 0;
+        color: var(--muted);
+        text-wrap: pretty;
+      }
+      [data-status="needs"] {
+        --tone: var(--needs);
+      }
+      [data-status="working"] {
+        --tone: var(--working);
+      }
+      [data-status="recent"] {
+        --tone: var(--recent);
+      }
+      [data-status="parked"] {
+        --tone: var(--parked);
+      }
+      [data-status="done"] {
+        --tone: var(--done);
+      }
+      .mark,
+      .state {
+        color: var(--tone);
+      }
+      /* One session is one row, split by a hairline. Status is a shape and a word, with color only as reinforcement. */
+      .session {
+        border-top: 1px solid var(--line);
+      }
+      .session > summary {
+        display: grid;
+        grid-template-columns: 1rem auto minmax(0, 1fr) auto;
+        grid-template-areas:
+          "marker state folder age"
+          ". title title title"
+          ". line line line";
+        column-gap: 12px;
+        align-content: center;
+        align-items: baseline;
+        padding: 6px 8px;
+        list-style: none;
+      }
+      .session > summary::-webkit-details-marker {
+        display: none;
+      }
+      .session > summary::before {
+        grid-area: marker;
+        content: "▸" / "";
+        color: var(--muted);
+      }
+      .session[open] > summary::before {
+        content: "▾" / "";
+      }
+      .session > summary:hover {
+        background: var(--surface);
+      }
+      .session > summary:focus-visible {
+        outline-offset: -2px;
+      }
+      .session > summary > * {
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .session[open] > summary > * {
+        white-space: normal;
+      }
+      .session[open] .headline {
+        display: none;
+      }
+      .state {
+        grid-area: state;
+        font-size: var(--small);
+        font-weight: 600;
+      }
+      .session h3 {
+        grid-area: title;
+        line-height: 1.5;
+      }
+      .headline {
+        grid-area: line;
+      }
+      .headline.needs {
+        font-weight: 600;
+      }
+      .kind {
+        color: var(--muted);
+        font-size: var(--small);
+        font-weight: 400;
+      }
+      .flag {
+        color: var(--error);
+        font-size: var(--small);
+      }
+      .folder {
+        grid-area: folder;
+      }
+      .age {
+        grid-area: age;
+        text-align: right;
+      }
+      .folder,
+      .age,
+      .facts {
+        color: var(--muted);
+        font-size: var(--small);
+      }
+      .panel {
+        padding: 4px 8px 16px 36px;
+      }
+      .block {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0 16px;
+        align-items: start;
+      }
+      .block + .block,
+      .facts {
+        margin-top: 8px;
       }
       .label {
         color: var(--muted);
-        font-size: 11px;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        margin-top: 10px;
+        font-size: var(--small);
+        line-height: 1.5rem;
       }
       .text {
+        max-width: 62ch;
         white-space: pre-wrap;
-        cursor: pointer;
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 4;
-        overflow: hidden;
+        text-wrap: pretty;
       }
-      .text.open {
-        display: block;
-      }
-      .needs-text {
-        color: var(--needs);
+      .primary .text {
         font-weight: 600;
       }
-      .next-text {
-        font-weight: 600;
-      }
-      .problem {
+      .problem .text {
         color: var(--error);
         font-weight: 600;
-        margin-top: 8px;
       }
       .links {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
-        margin-top: 10px;
-        font-size: 12px;
+        gap: 8px 16px;
         align-items: center;
+        margin-top: 8px;
+        font-size: var(--small);
       }
-      a {
-        color: var(--working);
+      code {
+        font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
       }
-      .empty {
-        color: var(--muted);
+      @container (min-width: 36rem) {
+        .block {
+          grid-template-columns: 8.5rem minmax(0, 1fr);
+        }
+      }
+      @container (min-width: 40rem) {
+        .session > summary {
+          grid-template-columns: 1rem 7.5rem minmax(0, 1fr) minmax(0, 9rem) 6.5rem;
+          grid-template-areas:
+            "marker state title folder age"
+            ". . line line line";
+        }
+        .panel {
+          padding-left: calc(8.5rem + 32px); /* lines up with the title */
+        }
+      }
+      @container (min-width: 62rem) {
+        .session > summary {
+          grid-template-columns: 1rem 7.5rem minmax(0, 2fr) minmax(0, 3fr) 9rem 6.5rem;
+          grid-template-areas: "marker state title line folder age";
+        }
+      }
+      @media (pointer: coarse) {
+        input,
+        select,
+        button,
+        summary {
+          min-height: 44px;
+        }
+        .links a {
+          display: inline-flex;
+          align-items: center;
+          min-height: 44px;
+        }
       }
     </style>
   </head>
   <body>
     <header>
       <h1>wazootop</h1>
+      <div id="status">Connecting…</div>
       <input id="search" type="search" placeholder="Search" aria-label="Search sessions" />
       <select id="folder" aria-label="Folder">
         <option value="">All folders</option>
       </select>
       <button id="notify" type="button" hidden></button>
-      <div id="status">Connecting…</div>
     </header>
     <main id="board"></main>
     <script>
+      // In display order. Each mark has its own shape, so statuses can be told apart without color.
       const GROUPS = [
-        ["needs", "Needs you", "oldest first"],
-        ["working", "Working"],
-        ["recent", "Recent", "idle, active in the last day"],
-        ["parked", "Parked", "idle for over a day"],
-        ["done", "Done"],
+        { status: "needs", name: "Needs you", mark: "◆", hint: "oldest first", empty: "No session is waiting on you." },
+        { status: "working", name: "Working", mark: "◐", empty: "No session is running a turn." },
+        {
+          status: "recent",
+          name: "Recent",
+          mark: "●",
+          hint: "idle, active in the last day",
+          empty: "No session went idle in the last day.",
+        },
+        {
+          status: "parked",
+          name: "Parked",
+          mark: "○",
+          hint: "idle for over a day",
+          empty: "No session has been idle for over a day.",
+        },
+        { status: "done", name: "Done", mark: "✓", empty: "No background session has finished." },
+      ];
+      // What a closed row can say in its one line, most useful first.
+      const HEADLINES = [
+        ["needs", "Waiting on"],
+        ["next", "Next step"],
+        ["step", "Latest step"],
+        ["reply", "Last reply"],
       ];
       const board = document.getElementById("board");
       const search = document.getElementById("search");
       const folder = document.getElementById("folder");
       const status = document.getElementById("status");
       const notifyButton = document.getElementById("notify");
-      const openText = new Set();
+      const openRows = new Set(); // keys of the sessions whose details are open
       const openGroups = { needs: true, working: true, recent: true, parked: false, done: false };
       let sessions = [];
       let asks; // session key -> what it is waiting for; undefined until the first data arrives
@@ -194,12 +396,16 @@
         /* storage is only a convenience */
       }
 
-      // All session content is set through textContent, never parsed as HTML.
+      // All session content is set through textContent or text nodes, never parsed as HTML.
       function el(tag, props = {}, children = []) {
         const node = Object.assign(document.createElement(tag), props);
         node.append(...children.filter(Boolean));
         return node;
       }
+
+      const mark = (group) => el("span", { className: "mark", ariaHidden: "true", textContent: group.mark });
+
+      const dotted = (parts) => parts.filter(Boolean).join(" · ");
 
       function age(time) {
         const minutes = Math.floor((Date.now() - time) / 60000);
@@ -209,105 +415,198 @@
         return `${Math.floor(minutes / 1440)}d`;
       }
 
-      function vitals(session) {
-        const tokens = session.contextTokens;
-        return [
-          session.status === "needs" && session.waitingSince && `waiting ${age(session.waitingSince)}`,
-          session.lastActivity ? `active ${age(session.lastActivity)} ago` : "no activity yet",
-          session.model?.replace(/^claude-/, ""),
-          tokens &&
-            `${tokens < 1000 ? tokens : `${Math.round(tokens / 1000)}k`} context${session.compacted ? " after compaction" : ""}`,
-          session.subagents && `${session.subagents} subagent${session.subagents === 1 ? "" : "s"}`,
-        ]
-          .filter(Boolean)
-          .join(" · ");
-      }
-
-      function problemLine({ status, problem }) {
+      function problemText({ status, problem }) {
         if (!problem || status === "working") return undefined;
         const text =
           problem.kind === "interrupted" ? "Interrupted before it finished" : problem.text || "Ended with an error";
-        return el("div", { className: "problem", textContent: text.slice(0, 200) });
+        return text.slice(0, 200);
       }
 
-      function block(session, field, label, text, extra = "") {
-        if (!text) return [];
-        const id = `${session.key}:${field}`;
-        const body = el("div", {
-          className: `text ${extra} ${openText.has(id) ? "open" : ""}`,
-          textContent: text,
-          title: "Click to expand or collapse",
-        });
-        body.addEventListener("click", () => {
-          if (getSelection().toString()) return;
-          body.classList.toggle("open") ? openText.add(id) : openText.delete(id);
-        });
-        return [el("div", { className: "label", textContent: label }), body];
+      function texts(session) {
+        return {
+          needs: session.needs,
+          next: session.nextStep,
+          step: session.status === "working" ? session.currentStep : undefined,
+          reply: session.lastReply || session.detail,
+        };
       }
 
-      function card(session) {
-        const where = session.kind === "background" ? "background" : "terminal";
-        const meta = [session.folder, session.name, where, session.state];
-        const node = el("article", { id: `s-${session.key}` }, [
-          el("h2", { textContent: session.title || session.name }),
-          el("div", { className: "meta", textContent: meta.join(" · "), title: session.cwd }),
-          el("div", { className: "meta", textContent: vitals(session) }),
-          problemLine(session),
-          ...block(session, "needs", "Waiting on you", session.needs, "needs-text"),
-          ...block(session, "next", "Next step", session.nextStep, "next-text"),
-          ...(session.status === "working" ? block(session, "step", "Latest step", session.currentStep) : []),
-          ...(session.recap
-            ? block(session, "recap", "Recap", session.recap)
-            : session.nextStep
-              ? []
-              : block(session, "reply", "Claude last said", session.lastReply || session.detail)),
-          ...block(session, "prompt", "Your last message", session.lastPrompt),
-        ]);
-        node.style.setProperty("--accent", `var(--${session.status})`);
-        const links = session.prs.map((pr) =>
-          el("a", { href: pr.url, textContent: pr.label, target: "_blank", rel: "noreferrer" }),
-        );
-        if (session.attach) {
-          const copy = el("button", { textContent: `Copy: ${session.attach}` });
-          copy.addEventListener("click", async () => {
-            await navigator.clipboard.writeText(session.attach);
-            copy.textContent = "Copied";
-          });
-          links.push(copy);
+      /** A problem leads the line, so truncating the line can never hide it. */
+      function headline(session, text) {
+        const problem = problemText(session);
+        const [key, label] = HEADLINES.find(([name]) => text[name]) ?? [];
+        const line = el("span", { className: `headline ${key ?? ""}` });
+        if (problem) {
+          const cross = el("span", { ariaHidden: "true", textContent: "✕ " });
+          const kind = session.problem.kind === "interrupted" ? "Interrupted" : "Error";
+          line.append(el("strong", { className: "flag" }, [cross, kind]), " ");
         }
-        if (links.length) node.append(el("div", { className: "links" }, links));
+        if (key) line.append(el("span", { className: "kind", textContent: `${label}: ` }), text[key]);
+        else if (problem && session.problem.kind === "error") line.append(problem);
+        return line;
+      }
+
+      /** The session's text in full, most actionable first. The same text is never shown twice. */
+      function content(session, text) {
+        // The last reply is background once there is a next step or a recap, unless the closed row was showing it.
+        const showReply = !text.next && (!session.recap || !(text.needs || text.step));
+        const fields = [
+          ["Problem", problemText(session), "problem"],
+          ["Waiting on", text.needs, "primary"],
+          ["Next step", text.next, text.needs ? "" : "primary"],
+          ["Latest step", text.step],
+          ["Recap", session.recap],
+          ["Last reply", showReply && text.reply],
+          ["Your last message", session.lastPrompt],
+        ];
+        const shown = new Set();
+        return fields.flatMap(([label, value, kind = ""]) => {
+          if (!value || shown.has(value)) return [];
+          shown.add(value);
+          const parts = [
+            el("div", { className: "label", textContent: label }),
+            el("div", { className: "text", textContent: value }),
+          ];
+          return [el("div", { className: `block ${kind}` }, parts)];
+        });
+      }
+
+      function rowAge({ status, waitingSince, lastActivity }) {
+        if (status === "needs" && waitingSince) return `waiting ${age(waitingSince)}`;
+        return lastActivity ? `${age(lastActivity)} ago` : "no activity";
+      }
+
+      /** The facts a closed row leaves out, without repeating what the row already says. */
+      function facts(session, group) {
+        const { name, title, kind, state, model, contextTokens: tokens, compacted, subagents } = session;
+        const waiting = session.status === "needs" && session.waitingSince ? age(session.waitingSince) : "";
+        const active = session.lastActivity ? age(session.lastActivity) : "";
+        const size = tokens < 1000 ? tokens : `${Math.round(tokens / 1000)}k`;
+        return dotted([
+          title && name !== title && name,
+          kind === "background" ? "background" : "terminal",
+          state.toLowerCase() !== group.name.toLowerCase() && state,
+          waiting && active && active !== waiting && `active ${active} ago`,
+          model?.replace(/^claude-/, ""),
+          tokens && `${size} context${compacted ? " after compaction" : ""}`,
+          subagents && `${subagents} subagent${subagents === 1 ? "" : "s"}`,
+        ]);
+      }
+
+      function links(session) {
+        const items = session.prs.map((pr) => {
+          const link = el("a", { href: pr.url, textContent: pr.label, target: "_blank", rel: "noreferrer" });
+          link.dataset.focus = `l:${session.key}:${pr.url}`;
+          return link;
+        });
+        if (session.attach) {
+          const copy = el("button", { type: "button" }, ["Copy: ", el("code", { textContent: session.attach })]);
+          copy.dataset.focus = `c:${session.key}`;
+          copy.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText(session.attach);
+              copy.textContent = "Copied";
+            } catch {
+              copy.textContent = `Could not copy. Run: ${session.attach}`;
+            }
+          });
+          items.push(copy);
+        }
+        return items.length ? el("div", { className: "links" }, items) : undefined;
+      }
+
+      // A drag that selects text in a row ends with a click, which must not open or close it.
+      function keepSelection(event) {
+        const selection = getSelection();
+        if (event.detail && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) {
+          event.preventDefault();
+        }
+      }
+
+      function row(session, group) {
+        const text = texts(session);
+        const summary = el("summary", {}, [
+          el("span", { className: "state" }, [mark(group), ` ${group.name}`]),
+          el("h3", { textContent: session.title || session.name }),
+          headline(session, text),
+          el("span", { className: "folder", textContent: session.folder, title: session.cwd }),
+          el("span", { className: "age", textContent: rowAge(session) }),
+        ]);
+        summary.dataset.focus = `s:${session.key}`;
+        summary.addEventListener("click", keepSelection);
+        const panel = el("div", { className: "panel" }, [
+          ...content(session, text),
+          el("div", { className: "facts", textContent: facts(session, group) }),
+          links(session),
+        ]);
+        const open = openRows.has(session.key);
+        const node = el("details", { id: `s-${session.key}`, className: "session", open }, [summary, panel]);
+        node.dataset.status = group.status;
+        node.addEventListener("toggle", () => {
+          if (node.open) openRows.add(session.key);
+          else openRows.delete(session.key);
+        });
         return node;
+      }
+
+      function section(group, list, filtering) {
+        // Whoever has waited longest comes first; everything else shows the latest activity first.
+        const order =
+          group.status === "needs"
+            ? (a, b) => (a.waitingSince || Infinity) - (b.waitingSince || Infinity)
+            : (a, b) => (b.lastActivity || 0) - (a.lastActivity || 0);
+        const summary = el("summary", {}, [
+          el("h2", {}, [mark(group), ` ${group.name} (${list.length})`]),
+          group.hint && el("span", { className: "hint", textContent: group.hint }),
+        ]);
+        summary.dataset.focus = `g:${group.status}`;
+        const node = el("details", { className: "group", open: openGroups[group.status] }, [
+          summary,
+          ...list.sort(order).map((session) => row(session, group)),
+          !list.length && !filtering && el("p", { className: "empty", textContent: group.empty }),
+        ]);
+        node.dataset.status = group.status;
+        node.addEventListener("toggle", () => (openGroups[group.status] = node.open));
+        return node;
+      }
+
+      function matches(session, query) {
+        const { title, name, folder, needs, nextStep, currentStep, recap, lastReply, lastPrompt, detail } = session;
+        return [title, name, folder, needs, nextStep, currentStep, recap, lastReply, lastPrompt, detail]
+          .concat(session.problem?.text)
+          .join(" ")
+          .toLowerCase()
+          .includes(query);
       }
 
       function render() {
         const query = search.value.trim().toLowerCase();
+        const filtering = Boolean(query || folder.value);
         const shown = sessions.filter(
-          (s) =>
-            (!folder.value || s.folder === folder.value) &&
-            (!query ||
-              [s.title, s.name, s.folder, s.needs, s.nextStep, s.recap, s.lastReply, s.lastPrompt, s.detail]
-                .join(" ")
-                .toLowerCase()
-                .includes(query)),
+          (s) => (!folder.value || s.folder === folder.value) && (!query || matches(s, query)),
         );
+        // A redraw replaces every row, so remember which control had keyboard focus and give it back.
+        const active = board.contains(document.activeElement) ? document.activeElement : undefined;
+        const focused = active?.dataset.focus;
+        const focusVisible = active?.matches(":focus-visible");
         board.replaceChildren(
-          ...GROUPS.map(([bucket, heading, hint]) => {
-            // Whoever has waited longest comes first; everything else shows the latest activity first.
-            const order =
-              bucket === "needs"
-                ? (a, b) => (a.waitingSince || Infinity) - (b.waitingSince || Infinity)
-                : (a, b) => (b.lastActivity || 0) - (a.lastActivity || 0);
-            const list = shown.filter((s) => s.status === bucket).sort(order);
-            const group = el("details", { open: openGroups[bucket] }, [
-              el("summary", { textContent: `${heading} (${list.length})${hint ? ` · ${hint}` : ""}` }),
-              list.length
-                ? el("div", { className: "grid" }, list.map(card))
-                : el("div", { className: "empty", textContent: "Nothing here." }),
-            ]);
-            group.addEventListener("toggle", () => (openGroups[bucket] = group.open));
-            return group;
-          }),
+          ...(filtering && !shown.length
+            ? [el("p", { className: "empty", textContent: "No session matches the search and folder filter." })]
+            : []),
+          ...GROUPS.map((group) =>
+            section(
+              group,
+              shown.filter((s) => s.status === group.status),
+              filtering,
+            ),
+          ),
         );
+        if (!focused) return;
+        let again = board.querySelector(`[data-focus="${CSS.escape(focused)}"]`);
+        // A focused session can move into a closed group. Focus then goes to that group's heading.
+        const closed = again?.closest(".group:not([open])");
+        if (closed) again = closed.firstElementChild;
+        again?.focus({ preventScroll: true, focusVisible });
       }
 
       function updateFolders() {
@@ -330,13 +629,16 @@
         return "Notification" in window && Notification.permission === "granted" && !muted;
       }
 
-      function showCard(session) {
+      function showRow(session) {
         window.focus();
         search.value = "";
         folder.value = "";
         openGroups[session.status] = true;
+        openRows.add(session.key);
         render();
-        document.getElementById(`s-${session.key}`)?.scrollIntoView({ block: "center" });
+        const node = document.getElementById(`s-${session.key}`);
+        node?.scrollIntoView({ block: "start" });
+        node?.firstElementChild.focus({ preventScroll: true });
       }
 
       function notify(session, ask) {
@@ -346,7 +648,7 @@
           requireInteraction: true,
         });
         note.onclick = () => {
-          showCard(sessions.find((s) => s.key === session.key) ?? session);
+          showRow(sessions.find((s) => s.key === session.key) ?? session);
           note.close();
         };
       }
