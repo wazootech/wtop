@@ -43,6 +43,15 @@ test("strips terminal control characters from session text", () => {
   expect(details(session({ recap: "\u001b[2Jhi" }), 0).join("\n")).not.toContain("\u001b");
 });
 
+test("strips direction marks but keeps joined emoji", () => {
+  const marks = "؜‎‏‪‫‬‭‮⁦⁧⁨⁩";
+  expect(plain(`report${marks}fdp.exe`)).toBe("reportfdp.exe");
+  const family = "\u{1f468}‍\u{1f469}‍\u{1f467}";
+  expect(plain(family)).toBe(family);
+  const [row] = table([session({ title: "a‮b", folder: "c⁧d" })], style);
+  expect(row).toEndWith("\tcd\tab");
+});
+
 test("filters by status and folder, and rejects unknown statuses", () => {
   expect(filterBy({ status: ["needs,recent"] })(session())).toBe(true);
   expect(filterBy({ status: ["needs"] })(session())).toBe(false);

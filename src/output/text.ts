@@ -10,9 +10,13 @@ export interface Style {
 
 const COLORS: Record<Status, number> = { needs: 33, working: 34, recent: 37, parked: 90, done: 32 };
 
-/** Session text comes from conversations, so strip anything that could control the terminal. */
+/**
+ * Session text comes from conversations, so strip anything that could control the terminal, and the invisible
+ * direction marks that can make text display in a different order from how it is written.
+ */
 export const plain = (text: string) =>
   text
+    .replace(/\p{Bidi_Control}+/gu, "")
     .replace(/\p{Cc}+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();

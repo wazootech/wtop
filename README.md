@@ -1,6 +1,6 @@
 # wazootop
 
-`top` for your coding agents. See every session on your computer, which ones are waiting on you, and what to do next,
+`top` for your coding agents. See your running and background sessions, which ones are waiting on you, and what to do next,
 from the terminal or a local web view. It currently supports [Claude Code](https://claude.com/claude-code).
 
 Owner: [@EthanThatOneKid](https://github.com/EthanThatOneKid). Status: private, pre-release.
@@ -61,6 +61,51 @@ To start it at every Windows login, with no window:
 
 Run it from the folder the server should run from, and again after moving that folder or pulling server changes. The
 hidden server keeps no log, so to see errors, remove it and run `wtop web`.
+
+## Planned
+
+Not available yet.
+
+- **Resume a session:** runs the agent's resume command in a fresh terminal, same cwd, same session ID, no manual
+  `--resume` flag wrangling.
+
+Today wazootop does not start or resume sessions. For a background session it shows a `claude attach <id>` command for
+you to run yourself. Resuming would be a change, since wazootop only reads now.
+
+## FAQ
+
+### Where are my sessions?
+
+wazootop lists only what
+[`claude agents --json --all`](https://code.claude.com/docs/en/agent-view#list-sessions-as-json) reports: running
+sessions, plus background sessions, including finished ones. An interactive session you have closed is not listed, even
+if its transcript is still on disk. To find it, run `claude --resume` and press `Ctrl+A` to see every project.
+
+Claude Code also deletes old transcripts. Its docs say, under
+[Cleaned up automatically](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically):
+
+> Claude Code deletes the files in the paths below once they're older than `cleanupPeriodDays`, as long as it can safely
+> determine the retention period. The default is 30 days and the minimum is 1; setting `0` fails with a validation
+> error.
+
+Those paths include session transcripts. By default, transcripts of sessions you started or last continued in Claude
+Desktop or Cowork are kept at any age (Claude Code 2.1.248 or later), with exceptions listed on the same page.
+
+To keep transcripts longer, set
+[`cleanupPeriodDays`](https://code.claude.com/docs/en/settings-reference#cleanupperioddays) in
+`~/.claude/settings.json` before they age out. The docs suggest a large value for long retention:
+
+```json
+{
+  "cleanupPeriodDays": 3650
+}
+```
+
+If a listed session has no transcript, wazootop still shows it, with its name in place of a title. The recap, next
+step, your last message, model, context size, pull request links, and error notes are missing, and no subagents are
+counted. A background session keeps what Claude Code's job files hold, such as what it is waiting on and its last
+result. It also keeps the `claude attach` command, although Claude Code
+[can refuse to open it](https://code.claude.com/docs/en/errors#this-sessions-saved-conversation-is-no-longer-on-disk).
 
 ## Privacy
 
