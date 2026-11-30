@@ -1,20 +1,40 @@
-import { type Collect, createCollector, defaultClaudeDir } from "@/core/collect.ts";
+import type { Collect } from "@/core/collect.ts";
+import type { Layout } from "@/core/layout.ts";
 import { compareSessions, type Session } from "@/core/session.ts";
-import { toRecord } from "@/output/json.ts";
-import { table } from "@/output/text.ts";
-import { FILTER_OPTIONS, filterBy, parse, print, rejectExtra, requireJsonForFull, terminalStyle } from "./options.ts";
+import { jsonLines, textLines } from "@/output/listing.ts";
+import { type Environment, machine } from "./environment.ts";
+import {
+  FILTER_OPTIONS,
+  filterBy,
+  parse,
+  print,
+  rejectExtra,
+  requireJsonForFull,
+  terminalStyle,
+  UsageError,
+} from "./options.ts";
 
-/** The matching sessions now, in listing order. */
+/** The matching sessions now, in the usual order. */
 export async function snapshot(collect: Collect, matches: (session: Session) => boolean): Promise<Session[]> {
   return (await collect(true)).filter(matches).sort(compareSessions);
 }
 
-export async function ls(args: string[]): Promise<void> {
-  const { values, positionals } = parse(args, FILTER_OPTIONS);
+function findPanel(layout: Layout, name: string) {
+  const panel = layout.panels.find((candidate) => candidate.name.toLowerCase() === name.toLowerCase());
+  if (panel) return panel;
+  const names = layout.panels.map((candidate) => candidate.name).join(", ");
+  throw new UsageError(`no panel is named "${name}". The panels are: ${names}`);
+}
+
+export async function ls(args: string[], environment: Environment = machine): Promise<void> {
+  const { values, positionals } = parse(args, { ...FILTER_OPTIONS, panel: { type: "string" } });
   rejectExtra(positionals);
   requireJsonForFull(values);
   const matches = filterBy(values);
-  const sessions = await snapshot(createCollector(defaultClaudeDir()), matches);
-  if (values.json) print(sessions.map((session) => JSON.stringify(toRecord(session, Boolean(values.full)))));
-  else print(table(sessions, terminalStyle()));
+  // Filters apply before the panels.
+  const sessions = await snapshot(environment.collector(), matches);
+  const layout = await environment.arranger(values.config)(sessions);
+  const only = values.panel === undefined ? undefined : findPanel(layout, values.panel);
+  const listing = { sessions, layout, only };
+  print(values.json ? jsonLines(listing, Boolean(values.full)) : textLines(listing, terminalStyle()));
 }

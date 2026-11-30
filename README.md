@@ -30,6 +30,7 @@ wtop ls --status needs       # only what is waiting on you
 wtop show <id|name>          # everything about one session
 wtop watch --status needs    # a line each time a session starts waiting
 wtop web                     # the web view at http://127.0.0.1:4747
+wtop config                  # the default panels, as a config file to edit
 wtop --help
 ```
 
@@ -48,19 +49,64 @@ mistake. Color is used only in a terminal, and never when `NO_COLOR` is set.
 
 Bare `wtop` shows your sessions in the terminal and keeps them current. `--status` and `--folder` narrow it.
 
-| Key                          | Action                                                                |
-| ---------------------------- | --------------------------------------------------------------------- |
-| `q`, Ctrl-C                  | Quit                                                                  |
-| `j`, `k`, arrows, PgUp, PgDn | Move or scroll. The selection stays on its session when rows reorder. |
-| Enter                        | Details of the selected session, including conversation text          |
-| Esc                          | Back to the list                                                      |
-| `1` to `5`, `0`              | Show one status, in the order below, or all                           |
-| `r`                          | Refresh now                                                           |
-| `?`                          | Help                                                                  |
+| Key                          | Action                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| `q`, Ctrl-C                  | Quit                                                                                        |
+| `j`, `k`, arrows, PgUp, PgDn | Move or scroll. The selection stays on its session when rows reorder.                       |
+| Enter                        | Details of the selected session, including conversation text                                |
+| Esc                          | Back to the list                                                                            |
+| `1` to `9`, `0`              | Show one panel by its position, or all. Without a config, `1` to `5` are the statuses below |
+| `r`                          | Refresh now                                                                                 |
+| `?`                          | Help                                                                                        |
 
 Without a terminal (a pipe, or `TERM=dumb`), it prints the sessions once, as `wtop ls` does, and exits. With
 `NO_COLOR` there is no color or bold, and `>` marks the selection. Narrow terminals drop the ID column, then the folder.
 A `SIGTERM` or `SIGHUP` restores the terminal and then ends the process as usual.
+
+## Custom panels
+
+By default there is one panel per status. A config file replaces them with your own, each chosen by a
+[`jq`](https://jqlang.org) query. This needs `jq` on your PATH; the default panels do not.
+
+```toml
+# ~/.config/wazootop/config.toml
+[[panel]]
+name = "Needs you"
+where = '.status == "needs"'
+sort = '.waitingSince'
+
+[[panel]]
+name = "API: busy or broken"
+where = '.folder == "api" and (.status == "working" or .problem != null)'
+
+[[panel]]
+name = "Parked"
+where = '.status == "parked"'
+collapsed = true
+```
+
+Start from the defaults with `wtop config > ~/.config/wazootop/config.toml`. In PowerShell, use
+`wtop config | Out-File -Encoding ascii "$HOME\.config\wazootop\config.toml"`. Create the folder first.
+
+| Setting     | Meaning                                                                                        |
+| ----------- | ---------------------------------------------------------------------------------------------- |
+| `name`      | Required, and unique. `Everything else` is reserved.                                           |
+| `where`     | Required. A `jq` filter on a [session record](docs/json.md), the ones `wtop ls --json` prints. |
+| `sort`      | A `jq` expression to sort by, ascending. Records without the field sort first.                 |
+| `reverse`   | `true` to flip the order.                                                                      |
+| `collapsed` | `true` to show only the heading and count until the panel is opened or chosen.                 |
+
+- A session goes to the **first** panel that matches it. Sessions that match none appear under `Everything else`.
+- The live view, `wtop ls`, and the web view share the panels. `wtop ls --panel <name>` prints one. Piped and JSON
+  output include collapsed panels.
+- `--status` and `--folder` filter sessions before they reach the panels. `wtop watch` does not use panels.
+- Queries cannot see conversation text. Try one first: `wtop ls --json | jq 'select(.folder == "api")'`.
+- Notifications still follow the `needs` status, whatever the panels say.
+- The config is read from `--config <path>`, else `WTOP_CONFIG`, else `~/.config/wazootop/config.toml`
+  (`%USERPROFILE%\.config\wazootop\config.toml` on Windows). It is never read from the current directory.
+- Edits apply within about five seconds. If the config cannot be used, terminal commands stop with the reason, and the
+  web view shows it above the default panels. A live view that is already open keeps its last list and shows the reason
+  until the config is fixed.
 
 ## Statuses
 
@@ -160,7 +206,7 @@ The session list comes from `claude agents --json --all`. Everything else comes 
 
 ```
 src/claude/    reads Claude Code's list and files
-src/core/      the session record, grouping, ordering, and live updates
+src/core/      the session record, panels and their config, ordering, and live updates
 src/commands/  the wtop commands
 src/tui/       the live terminal view
 src/web/       the web view

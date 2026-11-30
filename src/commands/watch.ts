@@ -43,7 +43,8 @@ export function follow(
 }
 
 export async function watch(args: string[]): Promise<void> {
-  const { values, positionals } = parse(args, { ...FILTER_OPTIONS, initial: { type: "boolean" } });
+  const { config: _panels, ...options } = FILTER_OPTIONS;
+  const { values, positionals } = parse(args, { ...options, initial: { type: "boolean" } });
   rejectExtra(positionals);
   requireJsonForFull(values);
   const matches = filterBy(values);

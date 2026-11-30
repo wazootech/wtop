@@ -1,14 +1,17 @@
 // What the live view is showing, and how keys and new data change it. No input or output happens here.
-import { compareSessions, type Session, type Status, STATUSES } from "@/core/session.ts";
+import { defaultLayout, type Layout, type Panel } from "@/core/layout.ts";
+import { compareSessions, type Session } from "@/core/session.ts";
 
 export interface State {
   sessions: Session[];
+  layout?: Layout;
   loaded: boolean;
   /** Key of the selected session, so the selection follows it when rows reorder. */
   selected?: string;
-  filter?: Status;
+  /** The one panel being shown, counted from 1. */
+  filter?: number;
   view: "list" | "detail" | "help";
-  /** First list row shown. */
+  /** First list line shown. */
   top: number;
   /** First detail line shown. */
   scroll: number;
@@ -22,8 +25,28 @@ export type Action = "quit" | "refresh" | "suspend";
 
 export const initialState = (): State => ({ sessions: [], loaded: false, view: "list", top: 0, scroll: 0 });
 
-export const visible = (state: State) =>
-  state.filter ? state.sessions.filter((session) => session.status === state.filter) : state.sessions;
+export interface Section {
+  panel: Panel;
+  /** The panel's position, counted from 1. */
+  number: number;
+  sessions: Session[];
+  /** False for a collapsed custom panel that has not been chosen. */
+  open: boolean;
+}
+
+export function sections(state: State): Section[] {
+  const byKey = new Map(state.sessions.map((session) => [session.key, session]));
+  const all = (state.layout?.panels ?? []).map((panel, index) => ({
+    panel,
+    number: index + 1,
+    sessions: panel.keys.flatMap((key) => byKey.get(key) ?? []),
+    open: !state.layout?.custom || !panel.collapsed || state.filter === index + 1,
+  }));
+  return state.filter ? all.filter((section) => section.number === state.filter) : all;
+}
+
+/** The sessions that have a row, in the order of the rows. */
+export const visible = (state: State) => sections(state).flatMap((section) => (section.open ? section.sessions : []));
 
 export const selectedIndex = (state: State) =>
   Math.max(
@@ -39,9 +62,12 @@ function reselect(before: State, after: State): State {
   return { ...after, selected, view: after.view === "detail" ? "list" : after.view };
 }
 
-export function withSessions(state: State, sessions: Session[], now: number): State {
+export function withSessions(state: State, sessions: Session[], now: number, layout?: Layout): State {
   const sorted = [...sessions].sort(compareSessions);
-  return reselect(state, { ...state, sessions: sorted, loaded: true, error: undefined, updatedAt: now });
+  const next = { ...state, sessions: sorted, layout: layout ?? defaultLayout(sorted), loaded: true };
+  // A panel chosen by number may be gone after the config changes.
+  const filter = state.filter && state.filter <= next.layout.panels.length ? state.filter : undefined;
+  return reselect(state, { ...next, filter, error: undefined, updatedAt: now });
 }
 
 const STEPS: Record<string, -1 | 1> = { up: -1, k: -1, down: 1, j: 1 };
@@ -55,9 +81,10 @@ function move(state: State, by: number): State {
   return { ...state, selected: rows[index]?.key };
 }
 
-/** `0` shows every status; `1` to `5` show one, in the order sessions are listed. */
+/** `0` shows every panel; another digit shows the panel in that position. */
 function filterTo(state: State, digit: number): State {
-  const next: State = { ...state, filter: STATUSES[digit - 1], view: "list", top: 0 };
+  if (digit > (state.layout?.panels.length ?? 0)) return state;
+  const next: State = { ...state, filter: digit || undefined, view: "list", top: 0 };
   return reselect(next, next);
 }
 
@@ -68,7 +95,7 @@ function navigate(state: State, key: string, page: number): State {
     const opens = state.view === "list" && visible(state).length > 0;
     return opens ? { ...state, view: "detail", scroll: 0 } : state;
   }
-  if (/^[0-5]$/.test(key)) return filterTo(state, Number(key));
+  if (/^[0-9]$/.test(key)) return filterTo(state, Number(key));
   const step = STEPS[key] ?? (PAGES[key] ?? 0) * page;
   return step ? move(state, step) : state;
 }
