@@ -28,7 +28,7 @@ export async function checkFolder(cwd: string): Promise<void> {
  * The full path of `claude`, looked up on PATH only, never in the session's folder. A Windows `.cmd` or `.bat` file
  * would run through cmd.exe, which reads `&` and `%` in the message, so it is refused.
  */
-export function findClaude(which: (name: string) => string | null = Bun.which): string {
+export function findClaude(which = (name: string) => Bun.which(name, { PATH: process.env.PATH })): string {
   const path = which("claude");
   if (!path) throw new Error("`claude` is not on your PATH. Install Claude Code first.");
   if (/\.(cmd|bat)$/i.test(path))

@@ -128,7 +128,9 @@ test("a closed session wtop just sent to or opened waits, either way round, and 
 test("the live view's o checks again, just before opening, that the session has not started", async () => {
   await writeClosed(fake, ID(1), fake.work);
   const saved = { ...process.env };
-  Object.assign(process.env, env({}));
+  // The terminal by its full path: Bun.which reads the PATH this process started with, not the one set here.
+  const terminal = `${fake.dir}/bin/claude${process.platform === "win32" ? ".exe" : ""}`;
+  Object.assign(process.env, env({ WTOP_TERMINAL: JSON.stringify([terminal, "term", "{cwd}", "{command}"]) }));
   try {
     let active: { sessionId: string; cwd: string; startedAt: number; kind: string }[] = [];
     const prepared = await liveOpener({
