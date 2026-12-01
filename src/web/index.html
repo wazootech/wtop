@@ -355,6 +355,13 @@
       code {
         font-family: inherit;
       }
+      /* The send box, shown only with wtop web --send. It reuses the rows' blocks and link row. */
+      .send .links input {
+        flex: 1 1 16rem;
+      }
+      .send [hidden] {
+        display: none;
+      }
       @container (min-width: 36rem) {
         .block {
           grid-template-columns: 8.5rem minmax(0, 1fr);
@@ -535,6 +542,11 @@
       let layout; // which panel each session belongs in, as decided by the server
       let asks; // session key -> what it is waiting for; undefined until the first data arrives
       let redrawLater = false;
+      // Sending is on only when the server was started with --send. It puts its token in the page, nowhere else.
+      const sendToken = document.querySelector('meta[name="wtop-send"]')?.content;
+      const mode = sendToken ? "sending on" : "read-only";
+      const sendBoxes = new Map(); // session key -> its send box, kept across redraws so a draft survives
+      let actionLog = { entries: [], blocked: 0 };
       let muted = false;
       try {
         muted = localStorage.getItem("notifications") === "off";
@@ -659,7 +671,7 @@
         ]);
       }
 
-      /** A button that copies a command for the person to run. The page never runs anything. */
+      /** A button that copies a command for the person to run. */
       function copyButton(label, command, focus) {
         const copy = el("button", { type: "button" }, [`${label}: `, el("code", { textContent: command })]);
         copy.dataset.focus = focus;
@@ -713,6 +725,7 @@
           ...content(session, text),
           el("div", { className: "facts", textContent: facts(session, group) }),
           links(session),
+          session.status === "done" && sendBox(session),
         ]);
         const open = openRows.has(session.key);
         const node = el("details", { id: `s-${session.key}`, className: "session", open }, [summary, panel]);
@@ -751,12 +764,117 @@
         const panel = el("div", { className: "panel" }, [
           el("div", { className: "facts", textContent: dotted(["closed", "terminal", where]) }),
           links(session, shells),
+          sendBox(session),
         ]);
         const open = openRows.has(session.key);
         const node = el("details", { id: `closed-${session.key}`, className: "session", open }, [summary, panel]);
         node.dataset.status = CLOSED.status;
         node.addEventListener("toggle", () => (node.open ? openRows.add(session.key) : openRows.delete(session.key)));
         return node;
+      }
+
+      async function postSend(body) {
+        const response = await fetch("/api/send", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-wtop-token": sendToken },
+          body: JSON.stringify(body),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || `The server answered ${response.status}.`);
+        return data;
+      }
+
+      async function refreshLog() {
+        try {
+          actionLog = await (await fetch("/api/actions")).json();
+          redraw();
+        } catch {
+          /* the next update tries again */
+        }
+      }
+
+      const OUTCOMES = {
+        sent: "Sent. It continues in the background.",
+        copy: "Claude Code started a copy instead of continuing it. The copy has the message; claude agents lists it.",
+        failed: "claude reported an error, so the message may not have been sent.",
+      };
+
+      /**
+       * Sends a message to one session that is not running: Preview asks the server for the exact command, and only the
+       * Send click that follows runs it. The server checks everything again. The message is never shown in full here.
+       */
+      function sendBox(session) {
+        if (!sendToken) return undefined;
+        if (sendBoxes.has(session.key)) return sendBoxes.get(session.key);
+        const input = el("input", {
+          type: "text",
+          placeholder: "Message",
+          ariaLabel: "Message to send",
+          maxLength: 8000,
+        });
+        const preview = el("button", { type: "button", textContent: "Preview" });
+        const confirm = el("button", { type: "button", textContent: "Send", hidden: true });
+        const cancel = el("button", { type: "button", textContent: "Cancel", hidden: true });
+        const command = el("code");
+        const plan = el("div", { className: "block", hidden: true }, [
+          el("div", { className: "label", textContent: "Will run" }),
+          el("div", { className: "text" }, [command]),
+        ]);
+        const result = el("div", { className: "facts" });
+        const show = (previewing) => {
+          input.readOnly = previewing; // what runs is what was previewed
+          [plan.hidden, confirm.hidden, cancel.hidden, preview.hidden] = [
+            !previewing,
+            !previewing,
+            !previewing,
+            previewing,
+          ];
+        };
+        const busy = (on) => [input, preview, confirm, cancel].forEach((node) => (node.disabled = on));
+        async function act(confirmed) {
+          busy(true);
+          result.textContent = "";
+          try {
+            const answer = await postSend({ session: session.key, message: input.value, confirm: confirmed });
+            if (!confirmed) {
+              const shown = input.value.length > 40 ? `${input.value.slice(0, 40)}…` : input.value;
+              command.textContent = `${answer.argv.join(" ")} '${shown}'  (in ${answer.cwd})`;
+              return show(true);
+            }
+            if (answer.outcome === "sent") input.value = "";
+            result.textContent = OUTCOMES[answer.outcome] ?? answer.outcome;
+            show(false);
+          } catch (error) {
+            result.textContent = error.message;
+            show(false);
+          } finally {
+            busy(false);
+            if (confirmed) refreshLog();
+          }
+        }
+        preview.addEventListener("click", () => act(false));
+        confirm.addEventListener("click", () => act(true));
+        cancel.addEventListener("click", () => show(false));
+        const row = el("div", { className: "links" }, [input, preview, confirm, cancel]);
+        const box = el("div", { className: "send" }, [row, plan, result]);
+        sendBoxes.set(session.key, box);
+        return box;
+      }
+
+      /** What this server sent, newest first. It never holds the messages. */
+      const ACTIONS = { id: "actions", name: "Sent from here", empty: "Nothing was sent since wtop web started." };
+
+      function actionRow({ time, session, outcome }) {
+        const text = dotted([new Date(time).toLocaleTimeString(), session.slice(0, 8), outcome]);
+        return el("p", { className: "facts", textContent: text });
+      }
+
+      function actionsGroup() {
+        const { blocked } = actionLog;
+        return {
+          ...ACTIONS,
+          hint: blocked ? `${blocked} request${blocked === 1 ? "" : "s"} refused by the guard` : "",
+        };
       }
 
       const statusGroup = (session) => GROUPS.find((group) => group.status === session.status);
@@ -828,6 +946,7 @@
             : []),
           ...panelGroups().map((group) => section(group, members(group, shown), filtering)),
           section(CLOSED, shownClosed, filtering, closedRow),
+          ...(sendToken ? [section(actionsGroup(), actionLog.entries, false, actionRow)] : []),
         );
         if (!focused) return;
         let again = board.querySelector(`[data-focus="${CSS.escape(focused)}"]`);
@@ -847,9 +966,9 @@
         folder.value = names.includes(selected) ? selected : "";
       }
 
-      // Redrawing would clear a text selection, so wait until the selection is gone.
+      // Redrawing would clear a text selection or interrupt typing a message, so wait until both are done.
       function redraw() {
-        redrawLater = !getSelection().isCollapsed;
+        redrawLater = !getSelection().isCollapsed || Boolean(document.activeElement?.closest(".send"));
         if (!redrawLater) render();
       }
 
@@ -952,11 +1071,11 @@
         const time = new Date().toLocaleTimeString();
         status.textContent = problem
           ? `Live · ${time} · Using the default panels. ${problem}`
-          : `Live · ${time} · read-only`;
+          : `Live · ${time} · ${mode}`;
       };
       stream.onopen = () => {
         status.className = "";
-        status.textContent = "Live · read-only";
+        status.textContent = `Live · ${mode}`;
       };
       stream.onerror = () => showError("The dashboard server is not responding.");
 
@@ -965,6 +1084,8 @@
       document.addEventListener("selectionchange", () => {
         if (redrawLater) redraw();
       });
+      board.addEventListener("focusout", () => setTimeout(() => redrawLater && redraw()));
+      if (sendToken) refreshLog();
       setInterval(redraw, 60000); // keeps the "5m ago" labels current
       updateNotifyButton();
     </script>
