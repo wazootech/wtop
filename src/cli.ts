@@ -3,6 +3,7 @@ import { version } from "@/package.json";
 import { config } from "./commands/config.ts";
 import { ls } from "./commands/ls.ts";
 import { UsageError } from "./commands/options.ts";
+import { send } from "./commands/send.ts";
 import { show } from "./commands/show.ts";
 import { top } from "./commands/top.ts";
 import { watch } from "./commands/watch.ts";
@@ -19,6 +20,9 @@ Commands:
   watch              Print a line whenever a session changes
   web                Start the local web view
   config             Print the default panels as a config file
+  send <id|name> <message>
+                     Continue a session that is not running, in the background.
+                     Shows the command and asks first. - reads the message from stdin
 
 Options for the live view, ls, and watch:
   --status <list>    Only these: needs, working, recent, parked, done
@@ -39,6 +43,10 @@ Other options:
   web --tailnet      Also let allowed people read it through tailscale serve (never funnel)
   web --allow <login>  A tailnet login that may read it, such as alice@example.com; repeat for more
   web --host <name>  The *.ts.net name to accept (default: this computer's, from tailscale status)
+  send --yes         Send without asking (needed without a terminal)
+  send --print       Print the command instead of running it
+  send --shell <s>   Quote the shown command for posix or powershell
+  send --json        Print the result as JSON (the message only with --full)
   -h, --help         Show this help
   -V, --version      Show the version
 
@@ -47,11 +55,13 @@ In the live view, press ? for the keys and q to quit. Without a terminal, wtop p
 Exit codes: 0 success, 1 failure, 2 usage mistake.
 `;
 
-const COMMANDS: Record<string, (args: string[]) => Promise<void>> = { ls, show, watch, web, config };
+const COMMANDS: Record<string, (args: string[]) => Promise<void>> = { ls, show, watch, web, config, send };
 
 export async function main(argv: string[]): Promise<number> {
   const [name, ...args] = argv;
-  if (argv.includes("--help") || argv.includes("-h")) return (process.stdout.write(HELP), 0);
+  // After `--`, every argument is text, such as a message for send.
+  const options = argv.includes("--") ? argv.slice(0, argv.indexOf("--")) : argv;
+  if (options.includes("--help") || options.includes("-h")) return (process.stdout.write(HELP), 0);
   if (name === "--version" || name === "-V") return (process.stdout.write(`${version}\n`), 0);
   // No command, or only options, means the live view.
   const live = name === undefined || name.startsWith("-");

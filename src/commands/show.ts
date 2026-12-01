@@ -1,11 +1,10 @@
 import { createCollector, defaultClaudeDir } from "@/core/collect.ts";
-import type { Session } from "@/core/session.ts";
 import { describe } from "@/output/detail.ts";
 import { toRecord } from "@/output/json.ts";
 import { parse, print, requireJsonForFull, UsageError } from "./options.ts";
 
 /** Matches an exact id or name first, then the start of an id. */
-export function findSession(sessions: Session[], query: string): Session {
+export function findSession<T extends { key: string; name?: string }>(sessions: T[], query: string): T {
   const exact = sessions.filter((session) => session.key === query || session.name === query);
   const matches = exact.length ? exact : sessions.filter((session) => session.key.startsWith(query));
   const [first, second] = matches;

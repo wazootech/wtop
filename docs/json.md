@@ -72,3 +72,18 @@ Printed by `wtop watch --json`.
 
 An event is `changed` when the status changes, or when a waiting session asks for something different. `--status` and
 `--folder` apply to the session as it is now (as it was, for `removed`).
+
+## Send result
+
+Printed by `wtop send <id|name> <message> --json`, once, after the command runs (or instead of running it, with
+`--print`). Added after version 1 shipped; it does not change the records above. A refusal, such as a running, unknown,
+or ambiguous session, prints no record: the reason goes to stderr and the exit code is `1` (or `2` for a usage mistake).
+
+| Field      | Type     | Meaning                                                                                       |
+| ---------- | -------- | --------------------------------------------------------------------------------------------- |
+| `v`        | number   | Format version                                                                                |
+| `id`       | string   | The full session id given to `claude --resume`                                                |
+| `cwd`      | string   | The folder the command runs in                                                                |
+| `command`  | string[] | The arguments, starting with `claude`. The message, the last one, only with `--full`          |
+| `outcome`  | string   | `printed`, `sent`, `copy` (Claude Code started a copy; exit code `1`), or `failed` (exit `1`) |
+| `exitCode` | number   | The exit code of `claude`, when it ran                                                        |

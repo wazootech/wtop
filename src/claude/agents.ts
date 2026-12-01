@@ -34,9 +34,10 @@ export function parseAgents(value: unknown): AgentEntry[] {
   });
 }
 
-export async function listAgents(): Promise<AgentEntry[]> {
+/** Every listed session, or with `all` false only the active ones (finished background sessions left out). */
+export async function listAgents(all = true): Promise<AgentEntry[]> {
   if (!Bun.which("claude")) throw new Error("`claude` is not on your PATH. Install Claude Code first.");
-  const child = Bun.spawn(["claude", "agents", "--json", "--all"], {
+  const child = Bun.spawn(["claude", "agents", "--json", ...(all ? ["--all"] : [])], {
     stdout: "pipe",
     stderr: "pipe",
     windowsHide: true,
