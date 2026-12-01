@@ -1,4 +1,4 @@
-# wazootop
+# wtop
 
 `top` for your coding agents. See your running and background sessions, which ones are waiting on you, and what to do next,
 from the terminal or a local web view. It currently supports [Claude Code](https://claude.com/claude-code).
@@ -69,7 +69,7 @@ By default there is one panel per status. A config file replaces them with your 
 [`jq`](https://jqlang.org) query. This needs `jq` on your PATH; the default panels do not.
 
 ```toml
-# ~/.config/wazootop/config.toml
+# ~/.config/wtop/config.toml
 [[panel]]
 name = "Needs you"
 where = '.status == "needs"'
@@ -85,8 +85,8 @@ where = '.status == "parked"'
 collapsed = true
 ```
 
-Start from the defaults with `wtop config > ~/.config/wazootop/config.toml`. In PowerShell, use
-`wtop config | Out-File -Encoding ascii "$HOME\.config\wazootop\config.toml"`. Create the folder first.
+Start from the defaults with `wtop config > ~/.config/wtop/config.toml`. In PowerShell, use
+`wtop config | Out-File -Encoding ascii "$HOME\.config\wtop\config.toml"`. Create the folder first.
 
 | Setting     | Meaning                                                                                        |
 | ----------- | ---------------------------------------------------------------------------------------------- |
@@ -102,8 +102,11 @@ Start from the defaults with `wtop config > ~/.config/wazootop/config.toml`. In 
 - `--status` and `--folder` filter sessions before they reach the panels. `wtop watch` does not use panels.
 - Queries cannot see conversation text. Try one first: `wtop ls --json | jq 'select(.folder == "api")'`.
 - Notifications still follow the `needs` status, whatever the panels say.
-- The config is read from `--config <path>`, else `WTOP_CONFIG`, else `~/.config/wazootop/config.toml`
-  (`%USERPROFILE%\.config\wazootop\config.toml` on Windows). It is never read from the current directory.
+- The config is read from `--config <path>`, else `WTOP_CONFIG`, else `~/.config/wtop/config.toml`
+  (`%USERPROFILE%\.config\wtop\config.toml` on Windows). It is never read from the current directory.
+- The project used to be called wazootop. If `~/.config/wtop/config.toml` does not exist but
+  `~/.config/wazootop/config.toml` does, that old file is read instead. When both exist, the new one wins. To
+  migrate, move the file into `~/.config/wtop/`.
 - Edits apply within about five seconds. If the config cannot be used, terminal commands stop with the reason, and the
   web view shows it above the default panels. A live view that is already open keeps its last list and shows the reason
   until the config is fixed.
@@ -146,14 +149,14 @@ Not available yet.
 - **Resume a session:** runs the agent's resume command in a fresh terminal, same cwd, same session ID, no manual
   `--resume` flag wrangling.
 
-Today wazootop does not start or resume sessions. For a background session it shows a `claude attach <id>` command for
-you to run yourself. Resuming would be a change, since wazootop only reads now.
+Today wtop does not start or resume sessions. For a background session it shows a `claude attach <id>` command for
+you to run yourself. Resuming would be a change, since wtop only reads now.
 
 ## FAQ
 
 ### Where are my sessions?
 
-wazootop lists only what
+wtop lists only what
 [`claude agents --json --all`](https://code.claude.com/docs/en/agent-view#list-sessions-as-json) reports: running
 sessions, plus background sessions, including finished ones. An interactive session you have closed is not listed, even
 if its transcript is still on disk. To find it, run `claude --resume` and press `Ctrl+A` to see every project.
@@ -178,7 +181,7 @@ To keep transcripts longer, set
 }
 ```
 
-If a listed session has no transcript, wazootop still shows it, with its name in place of a title. The recap, next
+If a listed session has no transcript, wtop still shows it, with its name in place of a title. The recap, next
 step, your last message, model, context size, pull request links, and error notes are missing, and no subagents are
 counted. A background session keeps what Claude Code's job files hold, such as what it is waiting on and its last
 result. It also keeps the `claude attach` command, although Claude Code
@@ -192,7 +195,7 @@ installed, and your system fonts otherwise.
 
 ## Privacy
 
-- wazootop only reads. It never changes a session or sends data anywhere.
+- wtop only reads. It never changes a session or sends data anywhere.
 - JSON output leaves out conversation text unless you pass `--full`. Titles, folder paths, and pull request links are
   included, and titles summarize the conversation.
 - `wtop show`, the live view's details, and the web view display conversation text, since that is their purpose.

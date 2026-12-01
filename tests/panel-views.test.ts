@@ -101,7 +101,7 @@ test("a feed reports a panel failure as an error", async () => {
   const fail = async () => {
     throw new Error("invalid config");
   };
-  const feed = createFeed("/nowhere-for-wazootop", async () => sessions, fail);
+  const feed = createFeed("/nowhere-for-wtop", async () => sessions, fail);
   const errors = spyOn(console, "error").mockImplementation(() => {});
   let stop = () => {};
   const update = await new Promise<Update>((resolve) => (stop = feed.subscribe(resolve)));

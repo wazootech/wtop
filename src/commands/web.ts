@@ -15,5 +15,5 @@ export async function web(args: string[]): Promise<void> {
   const claudeDir = defaultClaudeDir();
   const arrange = orDefault(machine.arranger(values.config));
   const server = serve(createFeed(claudeDir, machine.collector(), arrange), port);
-  console.error(`wazootop web view: http://127.0.0.1:${server.port}`);
+  console.error(`wtop web view: http://127.0.0.1:${server.port}`);
 }

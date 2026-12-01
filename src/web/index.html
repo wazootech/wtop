@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>wazootop</title>
+    <title>wtop</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <style>
       /* Wazoo tokens from https://wazoo.dev/DESIGN.md. Orange, muted gray, and violet are adjusted or limited in the
@@ -471,7 +471,7 @@
           <source srcset="/wazoo.svg" media="(prefers-color-scheme: dark)" />
           <img src="/wazoo-light.svg" alt="" width="28" height="28" />
         </picture>
-        wazootop
+        wtop
       </h1>
       <div id="status">Connecting…</div>
       <input id="search" type="search" placeholder="Search" aria-label="Search sessions" />
@@ -888,7 +888,7 @@
         layout = data.layout;
         announce(sessions);
         const waiting = asks.size;
-        document.title = waiting ? `(${waiting}) wazootop` : "wazootop";
+        document.title = waiting ? `(${waiting}) wtop` : "wtop";
         updateFolders();
         redraw();
         const problem = layout?.error;

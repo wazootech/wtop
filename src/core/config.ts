@@ -1,5 +1,6 @@
 // The config file that declares custom panels. It is only read from a place the person chose, never from the
 // current directory, so a cloned repository cannot change what is shown.
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { type PanelSpec, REST } from "./layout.ts";
 
@@ -9,10 +10,21 @@ export interface Location {
   explicit: boolean;
 }
 
-export function configLocation(flag?: string, env: NodeJS.ProcessEnv = process.env, home = homedir()): Location {
+/**
+ * `--config` wins, then `WTOP_CONFIG`, then `~/.config/wtop/config.toml`. The folder from before the rename,
+ * `~/.config/wazootop`, is read only when the new file does not exist.
+ */
+export function configLocation(
+  flag?: string,
+  env: NodeJS.ProcessEnv = process.env,
+  home = homedir(),
+  exists: (path: string) => boolean = existsSync,
+): Location {
   const named = flag ?? (env.WTOP_CONFIG || undefined);
   if (named !== undefined) return { path: named, explicit: true };
-  return { path: `${home}/.config/wazootop/config.toml`, explicit: false };
+  const path = `${home}/.config/wtop/config.toml`;
+  const legacy = `${home}/.config/wazootop/config.toml`;
+  return { path: !exists(path) && exists(legacy) ? legacy : path, explicit: false };
 }
 
 const KEYS: Record<keyof PanelSpec, "string" | "boolean"> = {
@@ -55,7 +67,7 @@ export function parseConfig(text: string): PanelSpec[] {
 }
 
 /** Printed by `wtop config`. It reproduces the default panels, ready to edit. */
-export const DEFAULT_CONFIG = `# wazootop panels. Save as ~/.config/wazootop/config.toml and edit.
+export const DEFAULT_CONFIG = `# wtop panels. Save as ~/.config/wtop/config.toml and edit.
 # Each query is jq, run on the records that \`wtop ls --json\` prints. The first panel that matches a session keeps it,
 # and anything left over appears under "Everything else". Settings: name, where, sort, reverse, collapsed.
 
