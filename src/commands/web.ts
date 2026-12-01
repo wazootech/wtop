@@ -1,4 +1,5 @@
 import { orDefault } from "@/core/arrange.ts";
+import { type CollectClosed, withoutText } from "@/core/closed.ts";
 import { defaultClaudeDir } from "@/core/collect.ts";
 import { createFeed } from "@/core/feed.ts";
 import { serve } from "@/web/server.ts";
@@ -14,6 +15,9 @@ export async function web(args: string[]): Promise<void> {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new UsageError(`invalid port "${values.port}"`);
   const claudeDir = defaultClaudeDir();
   const arrange = orDefault(machine.arranger(values.config));
-  const server = serve(createFeed(claudeDir, machine.collector(), arrange), port);
+  const collectClosed = machine.closedCollector();
+  const closed: CollectClosed = async (owners, since) => (await collectClosed(owners, since)).map(withoutText);
+  const feed = createFeed(claudeDir, machine.collector(), arrange, closed);
+  const server = serve(feed, port);
   console.error(`wtop web view: http://127.0.0.1:${server.port}`);
 }

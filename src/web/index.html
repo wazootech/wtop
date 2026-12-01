@@ -224,6 +224,9 @@
       [data-status="done"] {
         --tone: var(--done);
       }
+      [data-status="closed"] {
+        --tone: var(--parked);
+      }
       .mark,
       .state {
         color: var(--tone);
@@ -503,6 +506,15 @@
         },
         { status: "done", name: "Done", mark: "✓", empty: "No background session has finished." },
       ];
+      // Closed sessions come after every other group. They never count as needing you.
+      const CLOSED = {
+        id: "closed",
+        status: "closed",
+        name: "Closed",
+        mark: "◌",
+        hint: "last 30 days, resume in a terminal",
+        empty: "No session was closed in the last 30 days.",
+      };
       // What a closed row can say in its one line, most useful first.
       const HEADLINES = [
         ["needs", "Waiting on"],
@@ -517,8 +529,9 @@
       const notifyButton = document.getElementById("notify");
       const densityButton = document.getElementById("density");
       const openRows = new Set(); // keys of the sessions whose details are open
-      const openGroups = { needs: true, working: true, recent: true, parked: false, done: false };
+      const openGroups = { needs: true, working: true, recent: true, parked: false, done: false, closed: false };
       let sessions = [];
+      let closedSessions = []; // recently closed sessions, which have no status
       let layout; // which panel each session belongs in, as decided by the server
       let asks; // session key -> what it is waiting for; undefined until the first data arrives
       let redrawLater = false;
@@ -646,25 +659,31 @@
         ]);
       }
 
-      function links(session) {
+      /** A button that copies a command for the person to run. The page never runs anything. */
+      function copyButton(label, command, focus) {
+        const copy = el("button", { type: "button" }, [`${label}: `, el("code", { textContent: command })]);
+        copy.dataset.focus = focus;
+        copy.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(command);
+            copy.textContent = "Copied";
+          } catch {
+            copy.textContent = `Could not copy. Run: ${command}`;
+          }
+        });
+        return copy;
+      }
+
+      function links(session, commands = []) {
         const items = session.prs.map((pr) => {
           const link = el("a", { href: pr.url, textContent: pr.label, target: "_blank", rel: "noreferrer" });
           link.dataset.focus = `l:${session.key}:${pr.url}`;
           return link;
         });
-        if (session.attach) {
-          const copy = el("button", { type: "button" }, ["Copy: ", el("code", { textContent: session.attach })]);
-          copy.dataset.focus = `c:${session.key}`;
-          copy.addEventListener("click", async () => {
-            try {
-              await navigator.clipboard.writeText(session.attach);
-              copy.textContent = "Copied";
-            } catch {
-              copy.textContent = `Could not copy. Run: ${session.attach}`;
-            }
-          });
-          items.push(copy);
-        }
+        if (session.attach) items.push(copyButton("Copy", session.attach, `c:${session.key}`));
+        commands.forEach(([label, command], index) =>
+          items.push(copyButton(label, command, `c${index}:${session.key}`)),
+        );
         return items.length ? el("div", { className: "links" }, items) : undefined;
       }
 
@@ -705,6 +724,41 @@
         return node;
       }
 
+      /** A closed session: one line with the command that resumes it, and a copy for each shell when opened. */
+      function closedRow(session) {
+        const summary = el("summary", {}, [
+          el("span", { className: "state", title: CLOSED.name }, [
+            mark(CLOSED),
+            el("span", { className: "word", textContent: ` ${CLOSED.name}` }),
+          ]),
+          el("h3", { textContent: session.title || "Untitled session" }),
+          el("span", { className: "headline" }, [
+            el("span", { className: "kind", textContent: "Resume: " }),
+            el("code", { textContent: session.resume }),
+          ]),
+          el("span", { className: "folder", textContent: session.folder, title: session.cwd }),
+          el("span", { className: "age", textContent: rowAge(session) }),
+        ]);
+        summary.dataset.focus = `s:${session.key}`;
+        summary.addEventListener("click", keepSelection);
+        const shells = session.resumeIn
+          ? [
+              ["Copy for sh", session.resumeIn.posix],
+              ["Copy for PowerShell", session.resumeIn.powershell],
+            ]
+          : [["Copy", session.resume]];
+        const where = session.resumeIn ? `run from ${session.cwd}` : "run it from the session's folder";
+        const panel = el("div", { className: "panel" }, [
+          el("div", { className: "facts", textContent: dotted(["closed", "terminal", where]) }),
+          links(session, shells),
+        ]);
+        const open = openRows.has(session.key);
+        const node = el("details", { id: `closed-${session.key}`, className: "session", open }, [summary, panel]);
+        node.dataset.status = CLOSED.status;
+        node.addEventListener("toggle", () => (node.open ? openRows.add(session.key) : openRows.delete(session.key)));
+        return node;
+      }
+
       const statusGroup = (session) => GROUPS.find((group) => group.status === session.status);
 
       function panelGroups() {
@@ -732,7 +786,7 @@
         return shown.filter((session) => session.status === group.status).sort(order);
       }
 
-      function section(group, list, filtering) {
+      function section(group, list, filtering, toRow = (session) => row(session, statusGroup(session))) {
         const summary = el("summary", {}, [
           el("h2", {}, [group.mark && mark(group), `${group.mark ? " " : ""}${group.name} (${list.length})`]),
           group.hint && el("span", { className: "hint", textContent: group.hint }),
@@ -740,7 +794,7 @@
         summary.dataset.focus = `g:${group.id}`;
         const node = el("details", { className: "group", open: openGroups[group.id] ?? !group.collapsed }, [
           summary,
-          ...list.map((session) => row(session, statusGroup(session))),
+          ...list.map(toRow),
           !list.length && !filtering && el("p", { className: "empty", textContent: group.empty }),
         ]);
         if (group.status) node.dataset.status = group.status;
@@ -760,19 +814,20 @@
       function render() {
         const query = search.value.trim().toLowerCase();
         const filtering = Boolean(query || folder.value);
-        const shown = sessions.filter(
-          (s) => (!folder.value || s.folder === folder.value) && (!query || matches(s, query)),
-        );
+        const keep = (s) => (!folder.value || s.folder === folder.value) && (!query || matches(s, query));
+        const shown = sessions.filter(keep);
+        const shownClosed = closedSessions.filter(keep);
         // A redraw replaces every row, so remember which control had keyboard focus and give it back.
         const active = board.contains(document.activeElement) ? document.activeElement : undefined;
         const focused = active?.dataset.focus;
         const focusVisible = active?.matches(":focus-visible");
         board.classList.toggle("custom", Boolean(layout?.custom));
         board.replaceChildren(
-          ...(filtering && !shown.length
+          ...(filtering && !shown.length && !shownClosed.length
             ? [el("p", { className: "empty", textContent: "No session matches the search and folder filter." })]
             : []),
           ...panelGroups().map((group) => section(group, members(group, shown), filtering)),
+          section(CLOSED, shownClosed, filtering, closedRow),
         );
         if (!focused) return;
         let again = board.querySelector(`[data-focus="${CSS.escape(focused)}"]`);
@@ -784,7 +839,7 @@
 
       function updateFolders() {
         const selected = folder.value;
-        const names = [...new Set(sessions.map((s) => s.folder))].sort();
+        const names = [...new Set(sessions.concat(closedSessions).map((s) => s.folder))].sort();
         folder.replaceChildren(
           el("option", { value: "", textContent: "All folders" }),
           ...names.map((name) => el("option", { value: name, textContent: name })),
@@ -886,6 +941,7 @@
         if (data.error) return showError(data.error);
         sessions = data.sessions;
         layout = data.layout;
+        closedSessions = data.closed ?? [];
         announce(sessions);
         const waiting = asks.size;
         document.title = waiting ? `(${waiting}) wtop` : "wtop";

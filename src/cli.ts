@@ -29,6 +29,8 @@ Options for the live view, ls, and web:
 
 Other options:
   ls --panel <name>  Only the sessions in one panel
+  ls --closed        Recently closed sessions, with the command that resumes each one
+  ls --since <time>  With --closed, how far back to look, such as 12h or 2w (default 30d)
   ls --json          One JSON record per line (watch has it too)
   --full             With --json, include conversation text
   watch --initial    Report the sessions already there, then watch

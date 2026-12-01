@@ -1,13 +1,13 @@
 // The public JSON format, described in docs/json.md. Add fields freely; renaming or removing one needs a new version.
 import type { Change } from "@/core/changes.ts";
-import type { Session } from "@/core/session.ts";
+import type { Details, Session } from "@/core/session.ts";
 
 export const SCHEMA_VERSION = 1;
 
-const iso = (value: number | undefined) => (value ? new Date(value).toISOString() : undefined);
+export const iso = (value: number | undefined) => (value ? new Date(value).toISOString() : undefined);
 
 /** Conversation text. It is only included when asked for, so piping output cannot leak it by accident. */
-function messages(session: Session) {
+export function messages(session: Details & { needs?: string; detail?: string }) {
   const { needs, nextStep, recap, lastPrompt, lastReply, currentStep, detail } = session;
   return { needs, nextStep, recap, lastPrompt, lastReply, currentStep, detail, problem: session.problem?.text };
 }

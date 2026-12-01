@@ -2,6 +2,7 @@ import type { Collect } from "@/core/collect.ts";
 import type { Layout } from "@/core/layout.ts";
 import { compareSessions, type Session } from "@/core/session.ts";
 import { jsonLines, textLines } from "@/output/listing.ts";
+import { lsClosed } from "./closed.ts";
 import { type Environment, machine } from "./environment.ts";
 import {
   FILTER_OPTIONS,
@@ -27,9 +28,16 @@ function findPanel(layout: Layout, name: string) {
 }
 
 export async function ls(args: string[], environment: Environment = machine): Promise<void> {
-  const { values, positionals } = parse(args, { ...FILTER_OPTIONS, panel: { type: "string" } });
+  const { values, positionals } = parse(args, {
+    ...FILTER_OPTIONS,
+    panel: { type: "string" },
+    closed: { type: "boolean" },
+    since: { type: "string" },
+  });
   rejectExtra(positionals);
   requireJsonForFull(values);
+  if (values.closed) return await lsClosed(values, environment);
+  if (values.since !== undefined) throw new UsageError("--since only applies with --closed");
   const matches = filterBy(values);
   // Filters apply before the panels.
   const sessions = await snapshot(environment.collector(), matches);
