@@ -249,7 +249,7 @@ installed, and your system fonts otherwise.
 - `wtop show`, the live view's details, and the web view display conversation text, since that is their purpose.
 - The web view listens on `127.0.0.1` only, rejects other `Host` headers, serves only `GET` requests, and its content
   security policy blocks loading anything external. Other programs on your computer can still read it. It refuses
-  requests a proxy forwarded, such as through `tailscale serve`, unless you pass `--tailnet`.
+  requests a proxy forwarded, such as through `tailscale serve`, except as the next point allows.
 - With `--tailnet` (see [From your phone](#from-your-phone)), it also answers requests for your `*.ts.net` name that
   Tailscale Serve forwards from a login you allowed, and refuses all others, including Funnel. It trusts Tailscale's
   login header because Serve removes any copy a client sends. Programs on your computer can fake that header, so this
