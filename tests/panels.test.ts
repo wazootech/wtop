@@ -22,7 +22,7 @@ const shape = (layout: Layout) => layout.panels.map(({ name, collapsed, keys }) 
 test("reads the config the person chose, and otherwise their own config folder", () => {
   expect(configLocation("a.toml", { WTOP_CONFIG: "b.toml" }, "/home/me")).toEqual({ path: "a.toml", explicit: true });
   expect(configLocation(undefined, { WTOP_CONFIG: "b.toml" }, "/home/me")).toEqual({ path: "b.toml", explicit: true });
-  const fallback = { path: "/home/me/.config/wazootop/config.toml", explicit: false };
+  const fallback = { path: "/home/me/.config/wtop/config.toml", explicit: false };
   expect(configLocation(undefined, { WTOP_CONFIG: "" }, "/home/me")).toEqual(fallback);
 });
 
@@ -87,7 +87,7 @@ describe.skipIf(!findJq())("with jq", () => {
   }, 20_000);
 
   test("reads the config again when it changes, and reports one that breaks", async () => {
-    const dir = await mkdtemp(`${tmpdir()}/wazootop-`);
+    const dir = await mkdtemp(`${tmpdir()}/wtop-`);
     const path = `${dir}/config.toml`;
     try {
       const arrange = createArranger({ path, explicit: false });

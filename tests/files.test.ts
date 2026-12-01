@@ -5,7 +5,7 @@ import { createTranscripts } from "@/claude/files.ts";
 import { assistant } from "./records.ts";
 
 test("forgets a deleted transcript without complaining", async () => {
-  const dir = await mkdtemp(`${tmpdir()}/wazootop-`);
+  const dir = await mkdtemp(`${tmpdir()}/wtop-`);
   const errors = spyOn(console, "error").mockImplementation(() => {});
   try {
     const path = `${dir}/projects/demo/abcd.jsonl`;

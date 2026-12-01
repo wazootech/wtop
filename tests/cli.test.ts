@@ -101,7 +101,7 @@ test("the web view answers local GET requests only", async () => {
   const url = `http://127.0.0.1:${server.port}`;
   try {
     const page = await (await fetch(url)).text();
-    expect(page).toContain("<title>wazootop</title>");
+    expect(page).toContain("<title>wtop</title>");
     expect(page).toContain('<html lang="en" data-density="compact">');
     expect((await fetch(url, { headers: { host: "evil.example" } })).status).toBe(403);
     expect((await fetch(url, { method: "POST" })).status).toBe(405);

@@ -49,7 +49,7 @@ test("skips session list entries it cannot identify", () => {
 });
 
 test("builds a waiting background session from its files", async () => {
-  const dir = await mkdtemp(`${tmpdir()}/wazootop-`);
+  const dir = await mkdtemp(`${tmpdir()}/wtop-`);
   const id = "abcd1234";
   const sessionId = `${id}-0000`;
   try {
