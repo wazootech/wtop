@@ -86,6 +86,7 @@ test("ls shows one panel, after the filters", async () => {
     interactive: () => false,
     collector: () => async () => sessions,
     arranger: () => async () => layout,
+    closedCollector: () => async () => [],
   };
   try {
     await ls(["--panel", "mine", "--json"], environment);

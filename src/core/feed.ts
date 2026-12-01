@@ -2,6 +2,7 @@
 import { type FSWatcher, watch } from "node:fs";
 import { changeKind, WATCHED_FOLDERS } from "@/claude/changes.ts";
 import type { Arrange } from "./arrange.ts";
+import { type ClosedSession, type CollectClosed, DEFAULT_SINCE_MS } from "./closed.ts";
 import type { Collect } from "./collect.ts";
 import { report } from "./diagnostics.ts";
 import type { Layout } from "./layout.ts";
@@ -10,7 +11,7 @@ import type { Session } from "./session.ts";
 const GATHER_MS = 150; // lets a burst of file writes settle into one update
 const FALLBACK_MS = 5000; // catches anything the file watcher misses, such as a process that was killed
 
-export type Update = { sessions: Session[]; layout?: Layout } | { error: string };
+export type Update = { sessions: Session[]; layout?: Layout; closed?: ClosedSession[] } | { error: string };
 export type Listener = (update: Update) => void;
 type Kind = "list" | "detail";
 
@@ -30,8 +31,8 @@ function watchFolders(claudeDir: string, onChange: (kind: Kind) => void): FSWatc
   });
 }
 
-/** Watches only while someone is subscribed, so a finished command can exit. */
-export function createFeed(claudeDir: string, collect: Collect, arrange?: Arrange) {
+/** Watches only while someone is subscribed, so a finished command can exit. `closed` adds recently closed sessions. */
+export function createFeed(claudeDir: string, collect: Collect, arrange?: Arrange, closed?: CollectClosed) {
   const listeners = new Set<Listener>();
   let latest: { text: string; update: Update } | undefined;
   let pending: Kind | undefined;
@@ -47,7 +48,11 @@ export function createFeed(claudeDir: string, collect: Collect, arrange?: Arrang
       const refreshList = pending === "list";
       pending = undefined;
       const update: Update = await collect(refreshList)
-        .then(async (sessions) => ({ sessions, layout: await arrange?.(sessions) }))
+        .then(async (sessions) => ({
+          sessions,
+          layout: await arrange?.(sessions),
+          closed: await closed?.(sessions, DEFAULT_SINCE_MS),
+        }))
         .catch((error: unknown) => ({ error: error instanceof Error ? error.message : String(error) }));
       const text = JSON.stringify(update);
       if (text === latest?.text) continue;

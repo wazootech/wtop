@@ -27,6 +27,7 @@ bun install --frozen-lockfile && bun run ci
 wtop                         # live view, like top
 wtop ls                      # sessions, longest-waiting first
 wtop ls --status needs       # only what is waiting on you
+wtop ls --closed             # sessions closed in the last 30 days, and how to resume them
 wtop show <id|name>          # everything about one session
 wtop watch --status needs    # a line each time a session starts waiting
 wtop web                     # the web view at http://127.0.0.1:4747
@@ -40,6 +41,16 @@ prints one [record per line](docs/json.md):
 ```sh
 wtop ls --status needs --json | jq -r .folder | sort | uniq -c
 wtop watch --status needs --json | while read -r event; do ./notify.sh "$event"; done
+```
+
+`wtop ls --closed` lists interactive sessions you have closed whose transcripts are still on disk, newest first.
+`--since 12h` (or `90m`, `2w`) changes how far back it looks; it cannot go further than the transcripts Claude Code keeps.
+`--folder` applies; `--status` and `--panel` do not. Piped, each line is the full id, last activity, folder, and title.
+With `--json`, each record includes `resume` (`claude --resume <id>`) and the same command run from the session's folder,
+quoted for POSIX shells and for PowerShell. wtop never runs it:
+
+```sh
+wtop ls --closed --json | jq -r 'select(.folder == "api") | .resumeIn.posix' | head -1
 ```
 
 Data goes to stdout and errors to stderr. Exit codes are `0` for success, `1` for failure, and `2` for a usage
@@ -132,6 +143,11 @@ model, context size, subagents, pull request links, and the command that opens a
 It updates live, with search (including text in closed rows), a folder filter, and desktop notifications when a session
 starts needing you. Clicking a notification opens that session. Notifications need the tab to stay open.
 
+After the status groups comes a collapsed **Closed** group: interactive sessions closed in the last 30 days, one row
+each with title, folder, age, and `claude --resume <id>`. Open a row to copy that command, run from the session's
+folder, for a POSIX shell or for PowerShell. Closed sessions never count as needing you and never notify. The page only
+copies the command; it does not run it.
+
 To start it at every Windows login, with no window:
 
 ```powershell
@@ -149,17 +165,23 @@ Not available yet.
 - **Resume a session:** runs the agent's resume command in a fresh terminal, same cwd, same session ID, no manual
   `--resume` flag wrangling.
 
-Today wtop does not start or resume sessions. For a background session it shows a `claude attach <id>` command for
-you to run yourself. Resuming would be a change, since wtop only reads now.
+Today wtop does not start or resume sessions. For a background session it shows a `claude attach <id>` command, and
+for a closed one a `claude --resume <id>` command, for you to run yourself. Resuming would be a change, since wtop only
+reads now.
 
 ## FAQ
 
 ### Where are my sessions?
 
-wtop lists only what
+`wtop ls` lists what
 [`claude agents --json --all`](https://code.claude.com/docs/en/agent-view#list-sessions-as-json) reports: running
-sessions, plus background sessions, including finished ones. An interactive session you have closed is not listed, even
-if its transcript is still on disk. To find it, run `claude --resume` and press `Ctrl+A` to see every project.
+sessions, plus background sessions, including finished ones. An interactive session you have closed is not among them.
+`wtop ls --closed` and the web view's Closed group list those from their transcripts in `~/.claude/projects`, with the
+`claude --resume <id>` command to run from the session's folder.
+
+The closed list leaves out sessions started by a script (`claude -p` or the Agent SDK), background sessions, subagents,
+and forks of another session. It also leaves out any transcript a listed session is using. To see what it leaves out,
+run `claude --resume` and press `Ctrl+A` to see every project.
 
 Claude Code also deletes old transcripts. Its docs say, under
 [Cleaned up automatically](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically):
@@ -195,7 +217,8 @@ installed, and your system fonts otherwise.
 
 ## Privacy
 
-- wtop only reads. It never changes a session or sends data anywhere.
+- wtop only reads. It never changes a session or sends data anywhere. It shows resume and attach commands for you to
+  run, and never runs them.
 - JSON output leaves out conversation text unless you pass `--full`. Titles, folder paths, and pull request links are
   included, and titles summarize the conversation.
 - `wtop show`, the live view's details, and the web view display conversation text, since that is their purpose.
@@ -205,7 +228,8 @@ installed, and your system fonts otherwise.
 ## How it works
 
 The session list comes from `claude agents --json --all`. Everything else comes from files under `~/.claude` (or
-`CLAUDE_CONFIG_DIR`). Those file formats are undocumented, so a Claude Code update can make details disappear.
+`CLAUDE_CONFIG_DIR`). Closed sessions come from the first and last 64 KB of each transcript changed within the time
+asked for, read again only when the file changes. Those file formats are undocumented, so a Claude Code update can make details disappear.
 
 ```
 src/claude/    reads Claude Code's list and files

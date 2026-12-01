@@ -49,7 +49,12 @@ export interface Session extends Details {
   detail?: string;
   /** A command that opens the session, when there is one. */
   attach?: string;
+  /** The session whose transcript this one continues, when it is not `key`. */
+  transcriptId?: string;
 }
+
+/** The last part of a working directory. */
+export const folderOf = (cwd: string) => cwd.split(/[\\/]/).findLast(Boolean) ?? cwd;
 
 export interface Reported {
   kind: string;

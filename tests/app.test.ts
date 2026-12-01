@@ -119,7 +119,12 @@ test("prints once, in listing order, without a terminal", async () => {
   try {
     const collect = async () => [sessions[1]!, sessions[0]!];
     const arranger = () => async (found: Session[]) => defaultLayout(found);
-    await top(["--status", "needs,recent"], { interactive: () => false, collector: () => collect, arranger });
+    await top(["--status", "needs,recent"], {
+      interactive: () => false,
+      collector: () => collect,
+      arranger,
+      closedCollector: () => async () => [],
+    });
     const printed = write.mock.calls.map((call) => String(call[0])).join("");
     expect(printed.indexOf("First")).toBeLessThan(printed.indexOf("Second"));
     expect(printed).not.toContain("approve it");

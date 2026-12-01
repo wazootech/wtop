@@ -6,12 +6,20 @@ import { parseTranscript } from "./transcript.ts";
 
 const TAIL_BYTES = 2 * 1024 * 1024;
 
-async function readTail(path: string, size: number): Promise<string[]> {
-  const start = Math.max(0, size - TAIL_BYTES);
+export async function readTail(path: string, size: number, bytes = TAIL_BYTES): Promise<string[]> {
+  const start = Math.max(0, size - bytes);
   const lines = (await Bun.file(path).slice(start, size).text()).split("\n");
   if (start > 0) lines.shift(); // the first line is cut off
   return lines;
 }
+
+export async function readHead(path: string, size: number, bytes: number): Promise<string[]> {
+  const lines = (await Bun.file(path).slice(0, Math.min(size, bytes)).text()).split("\n");
+  if (size > bytes) lines.pop(); // the last line is cut off
+  return lines;
+}
+
+export const isMissing = (error: unknown) => error instanceof Error && "code" in error && error.code === "ENOENT";
 
 export async function countSubagents(transcriptPath: string): Promise<number> {
   try {
@@ -21,8 +29,6 @@ export async function countSubagents(transcriptPath: string): Promise<number> {
     return 0; // most sessions have no subagent folder
   }
 }
-
-const isMissing = (error: unknown) => error instanceof Error && "code" in error && error.code === "ENOENT";
 
 export function createTranscripts(claudeDir: string) {
   const paths = new Map<string, string>();
