@@ -18,10 +18,12 @@ export interface State {
   /** Why the latest update failed. The sessions from before are kept. */
   error?: string;
   notice?: string;
+  /** A question waiting for `y`, such as whether to open a session. Any other key answers no. */
+  confirm?: string;
   updatedAt?: number;
 }
 
-export type Action = "quit" | "refresh" | "suspend";
+export type Action = "quit" | "refresh" | "suspend" | "open" | "confirm" | "cancel";
 
 export const initialState = (): State => ({ sessions: [], loaded: false, view: "list", top: 0, scroll: 0 });
 
@@ -102,8 +104,11 @@ function navigate(state: State, key: string, page: number): State {
 
 /** `page` is how many rows the view shows at once. */
 export function press(state: State, key: string, page: number): { state: State; action?: Action } {
-  if (key === "q" || key === "ctrl-c") return { state, action: "quit" };
+  if (key === "ctrl-c") return { state, action: "quit" };
+  if (state.confirm) return { state: { ...state, confirm: undefined }, action: key === "y" ? "confirm" : "cancel" };
+  if (key === "q") return { state, action: "quit" };
   if (key === "ctrl-z") return { state, action: "suspend" };
   if (key === "r") return { state, action: "refresh" };
+  if (key === "o" && state.view !== "help") return { state, action: "open" };
   return { state: navigate(state, key, page) };
 }

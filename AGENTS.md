@@ -15,13 +15,17 @@ worktrees for all changes.
 - The CLI is the product. The web view is a layer on the same core, so facts it shows should be available from `wtop`.
 - Follow Unix conventions: data on stdout, errors on stderr, meaningful exit codes, plain output when piped.
 - The JSON format in `docs/json.md` is a public contract.
-- Reading commands never change anything; only `send` (and later `open`) act, when asked, for one session. Action code
-  lives in `src/actions/`, and only `src/commands/send.ts` and `src/web/send.ts` may import it. Only `src/cli.ts` may
-  import the send command, and only `src/commands/web.ts` may load `src/web/send.ts`. `lint:imports` enforces all three.
+- Reading commands never change anything; only `send` and `open` act, when asked, for one session. Action code lives in
+  `src/actions/`, and only `src/commands/send.ts`, `src/commands/open.ts`, and `src/web/send.ts` may import it. Only
+  `open.ts` may import the terminal launcher in `src/actions/launch/`. Only `src/cli.ts` may import the send and open
+  commands, and only `src/commands/web.ts` may load `src/web/send.ts`. The live view gets its `o` key through the
+  `Opener` interface. `lint:imports` enforces all of it.
 - The web view is read-only unless started with `wtop web --send`. Every request that acts passes the checks in
   `src/web/guard.ts` (POST, JSON, same Origin, the per-process token) after the Host and login checks in
   `src/web/access.ts`. Never treat `Tailscale-User-Login` as proof against programs on this computer.
 - Run programs with an argument array, never through a shell. Never write a message someone sends to a file or log.
+- A value from Claude Code's files (a folder, an id) never goes into a command line that a terminal, a shell, or
+  `cmd.exe` parses. Start the program in the folder instead, and check ids against a strict pattern.
 - Conversation text stays out of JSON unless `--full` is passed.
 - Claude Code's files are untrusted and undocumented: narrow them from `unknown`, and treat every field as optional.
 - Only `src/claude/` knows Claude Code's formats.

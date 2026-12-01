@@ -19,6 +19,7 @@ const HELP = [
   "1-9            show one panel; by default needs, working, recent, parked, done",
   "0              show every panel",
   "r              refresh now",
+  "o              open the selected session in a new terminal, after asking",
   "?              show or hide this help",
 ];
 
@@ -85,8 +86,12 @@ export function render(state: State, size: Size, style: Style): Frame {
   const content = body(state, size, style);
   // Rows are already fitted, and may hold color codes that must not be cut.
   const lines = state.view === "list" ? content.lines : content.lines.map((line) => cut(line, size.columns));
-  const blank = Array<string>(Math.max(0, size.rows - 2 - lines.length)).fill("");
   const top = cut(header(content.state, size.columns), size.columns);
-  const bottom = cut(footer(content.state, content.hints), size.columns);
-  return { lines: [top, ...lines, ...blank, bottom], state: content.state, page: Math.max(1, content.page) };
+  // A question is shown in full, over as many lines as it needs, so the command it asks about is never cut.
+  const question = content.state.confirm && wrap(plain(content.state.confirm), size.columns).slice(1 - size.rows);
+  const bottom = question || [cut(footer(content.state, content.hints), size.columns)];
+  const room = size.rows - 1 - bottom.length;
+  const blank = Array<string>(Math.max(0, room - lines.length)).fill("");
+  const all = [top, ...lines.slice(0, room), ...blank, ...bottom];
+  return { lines: all, state: content.state, page: Math.max(1, content.page) };
 }

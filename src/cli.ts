@@ -2,6 +2,7 @@
 import { version } from "@/package.json";
 import { config } from "./commands/config.ts";
 import { ls } from "./commands/ls.ts";
+import { liveOpener, open } from "./commands/open.ts";
 import { UsageError } from "./commands/options.ts";
 import { send } from "./commands/send.ts";
 import { show } from "./commands/show.ts";
@@ -23,6 +24,8 @@ Commands:
   send <id|name> <message>
                      Continue a session that is not running, in the background.
                      Shows the command and asks first. - reads the message from stdin
+  open <id|name>     Open a session in a new terminal window: claude attach for a
+                     background session, claude --resume for a closed one. Asks first
 
 Options for the live view, ls, and watch:
   --status <list>    Only these: needs, working, recent, parked, done
@@ -48,6 +51,10 @@ Other options:
   send --print       Print the command instead of running it
   send --shell <s>   Quote the shown command for posix or powershell
   send --json        Print the result as JSON (the message only with --full)
+  open --yes         Open without asking (needed without a terminal)
+  open --print       Print the command instead of running it
+  open --shell <s>   Quote the shown command for posix or powershell
+  open --terminal <t>  The terminal to use, as words or a JSON array (or $WTOP_TERMINAL)
   -h, --help         Show this help
   -V, --version      Show the version
 
@@ -56,7 +63,9 @@ In the live view, press ? for the keys and q to quit. Without a terminal, wtop p
 Exit codes: 0 success, 1 failure, 2 usage mistake.
 `;
 
-const COMMANDS: Record<string, (args: string[]) => Promise<void>> = { ls, show, watch, web, config, send };
+const COMMANDS: Record<string, (args: string[]) => Promise<void>> = { ls, show, watch, web, config, send, open };
+// The live view opens sessions through this, so it never imports an action itself.
+const live = (args: string[]) => top(args, undefined, liveOpener());
 
 export async function main(argv: string[]): Promise<number> {
   const [name, ...args] = argv;
@@ -65,14 +74,14 @@ export async function main(argv: string[]): Promise<number> {
   if (options.includes("--help") || options.includes("-h")) return (process.stdout.write(HELP), 0);
   if (name === "--version" || name === "-V") return (process.stdout.write(`${version}\n`), 0);
   // No command, or only options, means the live view.
-  const live = name === undefined || name.startsWith("-");
-  const command = live ? top : Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
+  const bare = name === undefined || name.startsWith("-");
+  const command = bare ? live : Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
   if (!command) {
     process.stderr.write(`wtop: unknown command "${name}"\n\n${HELP}`);
     return 2;
   }
   try {
-    await command(live ? argv : args);
+    await command(bare ? argv : args);
     return 0;
   } catch (error) {
     console.error(`wtop: ${error instanceof Error ? error.message : String(error)}`);

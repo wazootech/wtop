@@ -5,9 +5,9 @@ import type { Target } from "./target.ts";
 export const SHELLS = ["posix", "powershell"] as const;
 export type Shell = (typeof SHELLS)[number];
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Control characters could rewrite the terminal while the command is shown; direction marks could reorder it.
-const UNSHOWABLE = /[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u;
+export const UNSHOWABLE = /[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u;
 
 export interface SendPlan {
   id: string;
