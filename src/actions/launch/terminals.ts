@@ -95,7 +95,32 @@ export function parseTemplate(text: string): string[] {
   return parsed;
 }
 
+// Programs that read a word as code: shells, interpreters, and programs that hand their words to a shell.
+const READS_CODE = new RegExp(
+  "^(sh|bash|zsh|fish|dash|ksh|mksh|ash|csh|tcsh|nu|xonsh|elvish|pwsh|powershell|cmd|wsl|ssh|osascript|" +
+    "python[0-9.]*|py|node|nodejs|bun|bunx|deno|ruby|perl|php|lua|tclsh)$",
+  "i",
+);
+/** A program's name without folder or extension, so `C:\PS\pwsh.EXE` and `python3.12` are recognised. */
+const programOf = (word: string) => nameOf(word).replace(/\.[^.]*$/, "");
+
+/**
+ * `{cwd}` puts the folder in an argument, which is safe only for a program that does not read it as code. So the
+ * template may not name a shell or interpreter before the word that holds `{cwd}`, as in `bash -c "cd {cwd}"`.
+ */
+function refuseCodeWithFolder(template: string[], path: string): void {
+  const last = template.findLastIndex((word) => word.includes("{cwd}"));
+  if (last < 0) return;
+  const reader = [path, ...template.slice(0, last + 1)].find((word) => READS_CODE.test(programOf(word)));
+  if (!reader) return;
+  throw new Error(
+    `${nameOf(reader)} would read the folder in {cwd} as code, so wtop does not fill it in. Drop {cwd}: the ` +
+      "terminal already starts in the session's folder",
+  );
+}
+
 export function fromTemplate(template: string[], path: string, command: Command, cwd: string): Launch {
+  refuseCodeWithFolder(template, path);
   // A function as the replacement, so `$&` or `{command}` in the folder stays as it is.
   const fill = (word: string) => (word === "{command}" ? words(command) : [word.replaceAll("{cwd}", () => cwd)]);
   const rest = template.includes("{command}") ? [] : words(command);

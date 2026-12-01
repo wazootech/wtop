@@ -28,12 +28,22 @@ export function showLaunch(launch: Launch, shell: Shell): string {
   return script ? `${line}\n  # which runs: ${script}` : line;
 }
 
-export async function startTerminal(launch: Launch): Promise<void> {
+export interface SpawnOptions {
+  cwd: string;
+  stdio: ["ignore", "ignore", "ignore"];
+  detached: boolean;
+  windowsVerbatimArguments?: boolean;
+}
+
+/** `Bun.spawn`, narrowed to what starting a terminal uses. Tests pass a stand-in to see the options. */
+export type Spawn = (argv: string[], options: SpawnOptions) => { exited: Promise<number>; unref: () => void };
+
+export async function startTerminal(launch: Launch, spawn: Spawn = Bun.spawn): Promise<void> {
   // `wx` refuses to follow a link or reuse a file someone else put there.
   if (launch.script) await writeFile(launch.script.path, launch.script.text, { mode: 0o700, flag: "wx" });
   try {
     // An argument array, never a shell. No stdin or output is shared, so the live view keeps its terminal.
-    const child = Bun.spawn(launch.argv, {
+    const child = spawn(launch.argv, {
       cwd: launch.cwd,
       stdio: ["ignore", "ignore", "ignore"],
       detached: process.platform !== "win32",

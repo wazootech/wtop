@@ -26,7 +26,8 @@ export async function web(args: string[]): Promise<void> {
   const collectClosed = machine.closedCollector();
   const closed: CollectClosed = async (owners, since) => (await collectClosed(owners, since)).map(withoutText);
   const feed = createFeed(claudeDir, machine.collector(), arrange, closed);
-  // Action code is loaded only with --send, so the read-only server never holds it.
+  // Action code is loaded only with --send (src/cli.ts loads send and open only when they run), so the read-only server
+  // never holds it. `lint:imports` and tests/lint-imports.test.ts check both.
   const actions = values.send ? (await import("@/web/send.ts")).createSendActions() : undefined;
   const server = serve(feed, port, tailnet, actions);
   console.error(`wtop web view: http://127.0.0.1:${server.port}`);

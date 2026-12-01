@@ -4,13 +4,14 @@ import { readdir, stat } from "node:fs/promises";
 import { report } from "@/core/diagnostics.ts";
 import type { Details } from "@/core/session.ts";
 import { isMissing, readHead, readTail } from "./files.ts";
+import { SESSION_ID_SOURCE } from "./ids.ts";
 import { list, obj, type Obj, parseLine, str } from "./json.ts";
 import { parseTranscript } from "./transcript.ts";
 
 // Measured on real transcripts: the first `cwd` and `entrypoint` sit in the first 30 KB, the last title in the last 34 KB.
 const HEAD_BYTES = 64 * 1024;
 const TAIL_BYTES = 64 * 1024;
-const SESSION_FILE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i;
+const SESSION_FILE = new RegExp(`^(${SESSION_ID_SOURCE})\\.jsonl$`, "i");
 
 interface TranscriptFile {
   id: string;

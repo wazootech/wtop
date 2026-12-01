@@ -3,7 +3,9 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { existsSync, realpathSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
-import { calls, CLI, createFake, type Fake, fakeEnv, setAgents, writeClosed } from "./fake-claude.ts";
+import { liveOpener } from "@/commands/open.ts";
+import { createClosedCollector } from "@/core/closed.ts";
+import { calls, CLI, createFake, type Fake, fakeEnv, setAgents, writeClosed, wtop as run } from "./fake-claude.ts";
 
 const ID = (n: number) => `0000000${n}-aaaa-4bbb-8ccc-dddddddddddd`;
 // The terminal records its arguments and folder. `{cwd}` puts the folder in an argument too, to show it stays one.
@@ -22,6 +24,7 @@ afterAll(async () => await fake.cleanup());
 beforeEach(async () => {
   await rm(`${fake.dir}/projects`, { recursive: true, force: true });
   await rm(`${fake.dir}/calls.jsonl`, { force: true });
+  await rm(`${fake.dir}/state`, { recursive: true, force: true });
   await setAgents(fake, []);
 });
 
@@ -105,6 +108,41 @@ test("reports a terminal that is missing or fails", async () => {
   const failed = wtop([ID(1), "--yes"], { WTOP_TERMINAL: failing });
   expect(failed.code).toBe(1);
   expect(failed.err).toContain("exited with code 3");
+  expect(wtop([ID(1), "--yes"]).code).toBe(0); // the failed open gave its claim back
+});
+
+test("a closed session wtop just sent to or opened waits, either way round, and says why", async () => {
+  await writeClosed(fake, ID(1), fake.work);
+  expect(run(fake, ["send", ID(1), "--yes", "hi"]).code).toBe(0);
+  const open = wtop([ID(1), "--yes"]);
+  expect(open.code).toBe(1);
+  expect(open.err).toContain("sent to or opened session 00000001 moments ago");
+  await rm(`${fake.dir}/state`, { recursive: true, force: true });
+  expect(wtop([ID(1), "--yes"]).code).toBe(0);
+  const send = run(fake, ["send", ID(1), "--yes", "hi"]);
+  expect(send.code).toBe(1);
+  expect(send.err).toContain("Try again in 5 min");
+  expect((await calls(fake)).map((call) => call.args.at(-1))).toEqual(["hi", ID(1)]);
+});
+
+test("the live view's o checks again, just before opening, that the session has not started", async () => {
+  await writeClosed(fake, ID(1), fake.work);
+  const saved = { ...process.env };
+  Object.assign(process.env, env({}));
+  try {
+    let active: { sessionId: string; cwd: string; startedAt: number; kind: string }[] = [];
+    const prepared = await liveOpener({
+      collect: async () => [],
+      collectClosed: createClosedCollector(fake.dir),
+      listActive: async () => active,
+    }).prepare(ID(1));
+    active = [{ sessionId: ID(1), cwd: fake.work, startedAt: 1, kind: "interactive" }];
+    await expect(prepared.open()).rejects.toThrow("already running");
+    expect(await calls(fake)).toEqual([]);
+  } finally {
+    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+    Object.assign(process.env, saved);
+  }
 });
 
 test.skipIf(process.platform === "win32")("without a terminal, prints the command to run and fails", async () => {
@@ -125,8 +163,17 @@ test("in a terminal, shows the command and opens only after yes", async () => {
   expect((await calls(fake)).map((call) => call.args.slice(3))).toEqual([["--resume", ID(1)]]);
 }, 60_000);
 
+test("in a terminal, checks again after yes, since the session may have started meanwhile", async () => {
+  await writeClosed(fake, ID(1), fake.work);
+  const entry = { kind: "interactive", status: "idle", sessionId: ID(1), cwd: fake.work, startedAt: 1 };
+  const result = await answer("y", () => setAgents(fake, [entry], [entry]));
+  expect(result.code).toBe(1);
+  expect(result.output).toContain("already running");
+  expect(await calls(fake)).toEqual([]);
+}, 60_000);
+
 /** Answers the confirmation in a pseudo-terminal, as a person would. */
-async function answer(reply: string): Promise<{ code: number; output: string }> {
+async function answer(reply: string, meanwhile = async () => {}): Promise<{ code: number; output: string }> {
   let output = "";
   const decoder = new TextDecoder();
   const child = Bun.spawn([process.execPath, CLI, "open", ID(1)], {
@@ -138,6 +185,7 @@ async function answer(reply: string): Promise<{ code: number; output: string }> 
       if (waited > 15_000) throw new Error(`never asked: ${JSON.stringify(output.slice(-400))}`);
       await Bun.sleep(20);
     }
+    await meanwhile();
     child.terminal?.write(`${reply}\r`);
     return { code: await child.exited, output };
   } finally {

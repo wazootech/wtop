@@ -2,13 +2,12 @@
 import { version } from "@/package.json";
 import { config } from "./commands/config.ts";
 import { ls } from "./commands/ls.ts";
-import { liveOpener, open } from "./commands/open.ts";
 import { UsageError } from "./commands/options.ts";
-import { send } from "./commands/send.ts";
 import { show } from "./commands/show.ts";
 import { top } from "./commands/top.ts";
 import { watch } from "./commands/watch.ts";
 import { web } from "./commands/web.ts";
+import type { Opener } from "./tui/open.ts";
 
 const HELP = `wtop - see your running and background coding agent sessions
 
@@ -63,9 +62,20 @@ In the live view, press ? for the keys and q to quit. Without a terminal, wtop p
 Exit codes: 0 success, 1 failure, 2 usage mistake.
 `;
 
-const COMMANDS: Record<string, (args: string[]) => Promise<void>> = { ls, show, watch, web, config, send, open };
-// The live view opens sessions through this, so it never imports an action itself.
-const live = (args: string[]) => top(args, undefined, liveOpener());
+// `send` and `open` load only when run, so no other command loads the code that acts (src/actions/). `lint:imports`
+// allows them only as dynamic imports.
+const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
+  ls,
+  show,
+  watch,
+  web,
+  config,
+  send: async (args) => (await import("./commands/send.ts")).send(args),
+  open: async (args) => (await import("./commands/open.ts")).open(args),
+};
+// The live view opens sessions through this, so it never imports an action itself. It loads on the first `o`.
+const opener: Opener = { prepare: async (key) => (await import("./commands/open.ts")).liveOpener().prepare(key) };
+const live = (args: string[]) => top(args, undefined, opener);
 
 export async function main(argv: string[]): Promise<number> {
   const [name, ...args] = argv;

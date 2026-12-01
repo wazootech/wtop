@@ -4,8 +4,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { defaultShell, display, planSend, withoutMessage } from "@/actions/command.ts";
 import { createLedger } from "@/actions/ledger.ts";
-import { findClaude } from "@/actions/run.ts";
+import { checkCommandLine, findClaude, NotStarted, runClaimed } from "@/actions/run.ts";
+import { findRunning, runningRefusal, type Sources } from "@/actions/target.ts";
+import type { AgentEntry } from "@/claude/agents.ts";
 import { copyNote } from "@/claude/background.ts";
+import { session } from "./records.ts";
 
 const ID = "00000001-aaaa-4bbb-8ccc-dddddddddddd";
 const target = { key: ID, id: ID, cwd: "/work/it's here" };
@@ -75,6 +78,54 @@ test("the ledger holds a session it sent to for the cooldown, and refuses a seco
   }
 });
 
+test("refuses a command the system would not start, before anything is claimed", () => {
+  const plan = planSend(target, "x".repeat(40_000));
+  expect(() => checkCommandLine(["claude", ...plan.args], "win32")).toThrow("too long for a Windows command line");
+  expect(() => checkCommandLine(["claude", ...plan.args], "linux")).not.toThrow();
+  expect(() => checkCommandLine(["claude", "\\".repeat(17_000)], "win32")).toThrow(NotStarted);
+  expect(() => checkCommandLine(["claude", "é".repeat(70_000)], "linux")).toThrow("128 KiB");
+  expect(() => checkCommandLine(["claude", "x".repeat(32_000)], "win32")).not.toThrow();
+});
+
+test("gives the claim back when claude never started, so a retry is not refused", async () => {
+  const dir = await mkdtemp(`${tmpdir()}/wtop-run-`);
+  try {
+    const ledger = createLedger(`${dir}/sent`);
+    const plan = planSend({ ...target, cwd: dir }, "hi");
+    const missing = `${dir}/no-such-claude${process.platform === "win32" ? ".exe" : ""}`;
+    await expect(runClaimed(plan, missing, ledger)).rejects.toThrow("did not start");
+    expect(await ledger.wait(ID)).toBe(0);
+    await expect(runClaimed({ ...plan, cwd: `${dir}/gone` }, missing, ledger)).rejects.toThrow(NotStarted);
+    expect(await ledger.wait(ID)).toBe(0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+const BACKGROUND = "00000002-aaaa-4bbb-8ccc-dddddddddddd";
+const finished: AgentEntry = { sessionId: BACKGROUND, cwd: "/w", startedAt: 1, kind: "background", state: "done" };
+
+test("counts a background session that continues the conversation as running", async () => {
+  const sources = (active: AgentEntry[]): Sources => ({
+    collect: async () => [session({ key: BACKGROUND, kind: "background", transcriptId: ID })],
+    collectClosed: async () => [],
+    listActive: async () => active,
+  });
+  expect(await findRunning(target, sources([finished]))).toBe(finished);
+  expect(await findRunning(target, sources([]))).toBeUndefined();
+  expect(await findRunning({ ...target, id: BACKGROUND.replace("2", "3") }, sources([finished]))).toBeUndefined();
+});
+
+test("says how to free a finished background session that Claude Code still lists as active", () => {
+  const message = runningRefusal(target, { ...finished, id: "7fa04cd4" });
+  expect(message).toContain("still lists it as active, and can for a long time");
+  expect(message).toContain("`claude stop 7fa04cd4`");
+  expect(runningRefusal(target, { ...finished, id: "-rf x" })).toContain("`claude stop <id from claude agents>`");
+  const working = runningRefusal(target, { ...finished, state: "working" });
+  expect(working).toContain("is running, so wtop will not send to it");
+  expect(working).not.toContain("claude stop");
+});
+
 let tree = "";
 afterEach(async () => {
   if (tree) await rm(tree, { recursive: true, force: true });
@@ -92,7 +143,7 @@ test("the import check lets only send reach the actions", async () => {
   const ok = await lintTree({
     "src/actions/run.ts": "export const run = 1;\n",
     "src/commands/send.ts": 'import { run } from "@/actions/run.ts";\n',
-    "src/cli.ts": 'import { send } from "./commands/send.ts";\n',
+    "src/cli.ts": 'const send = async () => (await import("./commands/send.ts")).send;\n',
     "tests/a.test.ts": 'import { run } from "@/actions/run.ts";\n',
   });
   expect(ok.code).toBe(0);

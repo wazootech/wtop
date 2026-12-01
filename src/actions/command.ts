@@ -1,11 +1,11 @@
 // The command `wtop send` runs, as process arguments, and as text to show a person before it runs.
+import { SESSION_ID } from "@/claude/ids.ts";
 import { quotePosix, quotePowerShell } from "@/core/shell.ts";
 import type { Target } from "./target.ts";
 
 export const SHELLS = ["posix", "powershell"] as const;
 export type Shell = (typeof SHELLS)[number];
 
-export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Control characters could rewrite the terminal while the command is shown; direction marks could reorder it.
 export const UNSHOWABLE = /[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u;
 
@@ -21,7 +21,7 @@ export interface SendPlan {
  * and is never read as an option.
  */
 export function planSend(target: Target, message: string): SendPlan {
-  if (!UUID.test(target.id)) throw new Error(`"${target.key.slice(0, 8)}" has no full session id to resume`);
+  if (!SESSION_ID.test(target.id)) throw new Error(`"${target.key.slice(0, 8)}" has no full session id to resume`);
   if (!target.cwd || UNSHOWABLE.test(target.cwd)) throw new Error("the session's folder cannot be shown safely");
   if (!message.trim()) throw new Error("the message is empty");
   if (UNSHOWABLE.test(message.replace(/[\n\t]/g, ""))) {

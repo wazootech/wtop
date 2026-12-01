@@ -1,6 +1,5 @@
 // `wtop send <id|name> <message>`: continues a session that is not running, in the background. The only command that
 // acts, and only for one session, after showing the command and asking.
-import { createInterface } from "node:readline/promises";
 import {
   defaultShell,
   display,
@@ -11,12 +10,10 @@ import {
   withoutMessage,
 } from "@/actions/command.ts";
 import { createLedger, recentlySent } from "@/actions/ledger.ts";
-import { type RunResult, checkFolder, run } from "@/actions/run.ts";
-import { findTarget, isRunning, type Sources, type Target } from "@/actions/target.ts";
-import { listAgents } from "@/claude/agents.ts";
-import { createClosedCollector } from "@/core/closed.ts";
-import { createCollector, defaultClaudeDir } from "@/core/collect.ts";
+import { checkCommandLine, checkFolder, findClaude, type RunResult, runClaimed } from "@/actions/run.ts";
+import { findTarget, machineSources, refuseRunning, type Sources } from "@/actions/target.ts";
 import { SCHEMA_VERSION } from "@/output/json.ts";
+import { confirm } from "./ask.ts";
 import { parse, print, requireJsonForFull, UsageError } from "./options.ts";
 
 const OPTIONS = {
@@ -26,12 +23,6 @@ const OPTIONS = {
   json: { type: "boolean" },
   full: { type: "boolean" },
 } as const;
-
-const sources = (): Sources => ({
-  collect: createCollector(defaultClaudeDir()),
-  collectClosed: createClosedCollector(defaultClaudeDir()),
-  listActive: () => listAgents(false),
-});
 
 /** `-` reads the message from stdin. One trailing line break is dropped, and Windows line breaks become `\n`. */
 async function readMessage(value: string): Promise<string> {
@@ -44,23 +35,6 @@ function parseShell(value: string | undefined): Shell {
   const shell = SHELLS.find((name) => name === value);
   if (!shell) throw new UsageError(`unknown shell "${value}". Use one of: ${SHELLS.join(", ")}`);
   return shell;
-}
-
-async function refuseRunning(target: Target, from: Sources): Promise<void> {
-  if (!(await isRunning(target, from))) return;
-  throw new Error(
-    `session ${target.key.slice(0, 8)} is running, so wtop will not send to it (Claude Code would start a copy). ` +
-      "Reply in the session itself, or with Remote Control.",
-  );
-}
-
-async function confirm(): Promise<boolean> {
-  const prompt = createInterface({ input: process.stdin, output: process.stderr });
-  try {
-    return /^y(es)?$/i.test((await prompt.question("Send? [y/N] ")).trim());
-  } finally {
-    prompt.close();
-  }
 }
 
 function record(plan: SendPlan, outcome: string, full: boolean, result?: RunResult) {
@@ -79,7 +53,7 @@ function report(result: RunResult, json: boolean, line: string): void {
     throw new Error(`claude exited with code ${result.exitCode}, so the message may not have been sent`);
 }
 
-export async function send(args: string[], from: Sources = sources()): Promise<void> {
+export async function send(args: string[], from: Sources = machineSources()): Promise<void> {
   const { values, positionals } = parse(args, OPTIONS);
   const [query, text, extra] = positionals;
   if (!query || text === undefined || extra !== undefined) {
@@ -103,16 +77,17 @@ export async function send(args: string[], from: Sources = sources()): Promise<v
     );
   }
   if (values.print) return print([values.json ? JSON.stringify(record(plan, "printed", full)) : display(plan, shell)]);
+  const executable = findClaude();
+  checkCommandLine([executable, ...plan.args]); // before claiming, so a command that cannot start leaves no claim
   // A session wtop woke moments ago may not be listed as running yet, so a second send would start a copy.
   const ledger = createLedger();
   const wait = await ledger.wait(plan.id);
   if (wait > 0) throw recentlySent(plan.id, wait);
   process.stderr.write(`wtop will run:\n  ${display(plan, shell)}\n`);
   if (!values.yes) {
-    if (!(await confirm())) throw new Error("not sent");
+    if (!(await confirm("Send?"))) throw new Error("not sent");
     await refuseRunning(target, from); // It may have started while you read the command.
   }
-  await ledger.claim(plan.id); // fails if another send claimed the session meanwhile
-  const result = await run(plan);
+  const result = await runClaimed(plan, executable, ledger);
   report(result, Boolean(values.json), JSON.stringify(record(plan, result.outcome, full, result)));
 }

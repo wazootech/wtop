@@ -1,10 +1,8 @@
 // What `wtop open` runs in a new terminal: `claude attach` for a background session, `claude --resume` for a closed
 // one. It never sends a message and never answers a prompt.
-import { UNSHOWABLE, UUID } from "./command.ts";
+import { BACKGROUND_ID, SESSION_ID } from "@/claude/ids.ts";
+import { UNSHOWABLE } from "./command.ts";
 import type { Target } from "./target.ts";
-
-// The short id `claude agents` lists. It starts with a letter or digit, so it is never read as an option.
-const JOB = /^[0-9a-z][0-9a-z_-]{0,63}$/i;
 
 export interface OpenPlan {
   cwd: string;
@@ -28,10 +26,11 @@ export function runningElsewhere(target: Target): string {
 export function planOpen(target: Target): OpenPlan {
   if (!target.cwd || UNSHOWABLE.test(target.cwd)) throw new Error("the session's folder cannot be shown safely");
   if (target.kind === "background") {
-    if (!target.job || !JOB.test(target.job)) throw new Error(`"${shortId(target)}" has no background id to attach to`);
+    if (!target.job || !BACKGROUND_ID.test(target.job))
+      throw new Error(`"${shortId(target)}" has no background id to attach to`);
     return { cwd: target.cwd, args: ["attach", target.job] };
   }
   if (target.kind !== "closed") throw new Error(runningElsewhere(target));
-  if (!UUID.test(target.id)) throw new Error(`"${shortId(target)}" has no full session id to resume`);
+  if (!SESSION_ID.test(target.id)) throw new Error(`"${shortId(target)}" has no full session id to resume`);
   return { cwd: target.cwd, args: ["--resume", target.id] };
 }

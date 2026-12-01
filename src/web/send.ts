@@ -3,11 +3,8 @@
 // again on the confirming request, and is the only web module that may import src/actions/ (`lint:imports`).
 import { planSend, withoutMessage } from "@/actions/command.ts";
 import { createLedger, type Ledger, recentlySent } from "@/actions/ledger.ts";
-import { checkFolder, run } from "@/actions/run.ts";
-import { findTarget, isRunning, type Sources, type Target } from "@/actions/target.ts";
-import { listAgents } from "@/claude/agents.ts";
-import { createClosedCollector } from "@/core/closed.ts";
-import { createCollector, defaultClaudeDir } from "@/core/collect.ts";
+import { checkCommandLine, checkFolder, findClaude, runClaimed } from "@/actions/run.ts";
+import { findTarget, machineSources, refuseRunning, type Sources, type Target } from "@/actions/target.ts";
 import { createToken } from "@/web/guard.ts";
 import { createLimiter, createLog, type Entry } from "@/web/limits.ts";
 import { json, type WebActions } from "@/web/server.ts";
@@ -48,25 +45,14 @@ async function readBody(request: Request): Promise<Body> {
   return { session, message, confirm: confirm === true };
 }
 
-const defaultSources = (): Sources => ({
-  collect: createCollector(defaultClaudeDir()),
-  collectClosed: createClosedCollector(defaultClaudeDir()),
-  listActive: () => listAgents(false),
-});
-
 async function refuseBusy(target: Target, id: string, sources: Sources, ledger: Ledger): Promise<void> {
   const left = await ledger.wait(id);
   if (left > 0) throw recentlySent(id, left);
-  if (await isRunning(target, sources)) {
-    throw new Error(
-      `session ${target.key.slice(0, 8)} is running, so wtop will not send to it (Claude Code would start a copy). ` +
-        "Reply in the session itself, or with Remote Control.",
-    );
-  }
+  await refuseRunning(target, sources);
 }
 
 export function createSendActions(options: Options = {}): WebActions {
-  const { sources = defaultSources(), ledger = createLedger(), executable } = options;
+  const { sources = machineSources(), ledger = createLedger(), executable } = options;
   const limit = options.limit ?? createLimiter(RATE.max, RATE.windowMs);
   const log = createLog();
   const token = createToken();
@@ -77,9 +63,11 @@ export function createSendActions(options: Options = {}): WebActions {
       const plan = planSend(target, body.message);
       await refuseBusy(target, plan.id, sources, ledger);
       await checkFolder(plan.cwd);
+      const claude = executable ?? findClaude();
+      checkCommandLine([claude, ...plan.args]); // before claiming, so a command that cannot start leaves no claim
       if (!body.confirm) return json({ argv: withoutMessage(plan), cwd: plan.cwd });
-      await ledger.claim(plan.id); // before running, so a second request for this session fails here
-      const result = await run(plan, executable);
+      // Claimed before running, so a second request for this session fails here.
+      const result = await runClaimed(plan, claude, ledger);
       record(target.key, result.outcome);
       return json({ outcome: result.outcome, exitCode: result.exitCode, note: result.note });
     } catch (error) {
