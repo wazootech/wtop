@@ -1,5 +1,6 @@
 // The local web view: one page, plus a stream of session updates. It listens on this computer only and changes nothing.
 import type { Feed } from "@/core/feed.ts";
+import { allowed, type Tailnet } from "@/web/access.ts";
 
 const PING_MS = 5000; // keeps the stream open and notices pages that have gone away
 // The only files served besides the page, listed by name so a request can never choose a path.
@@ -38,15 +39,13 @@ function stream(feed: Pick<Feed, "subscribe">): ReadableStream<Uint8Array> {
   });
 }
 
-export function serve(feed: Pick<Feed, "subscribe">, port: number) {
+/** With `tailnet`, it also answers the people it allows through Tailscale Serve, which forwards to 127.0.0.1 too. */
+export function serve(feed: Pick<Feed, "subscribe">, port: number, tailnet?: Tailnet) {
   return Bun.serve({
     hostname: "127.0.0.1",
     port,
     fetch(request, server) {
-      // Rejecting other Host values stops a web page from reading this data through DNS rebinding.
-      const host = request.headers.get("host");
-      const allowed = [`127.0.0.1:${server.port}`, `localhost:${server.port}`];
-      if (!host || !allowed.includes(host)) return new Response("Forbidden", { status: 403 });
+      if (!allowed(request, server.port ?? port, tailnet)) return new Response("Forbidden", { status: 403 });
       if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
 
       const { pathname } = new URL(request.url);

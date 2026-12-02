@@ -31,6 +31,7 @@ wtop ls --closed             # sessions closed in the last 30 days, and how to r
 wtop show <id|name>          # everything about one session
 wtop watch --status needs    # a line each time a session starts waiting
 wtop web                     # the web view at http://127.0.0.1:4747
+wtop web --tailnet --allow alice@example.com   # also readable from your phone, through tailscale serve
 wtop config                  # the default panels, as a config file to edit
 wtop --help
 ```
@@ -158,6 +159,30 @@ To start it at every Windows login, with no window:
 Run it from the folder the server should run from, and again after moving that folder or pulling server changes. The
 hidden server keeps no log, so to see errors, remove it and run `wtop web`.
 
+### From your phone
+
+With [Tailscale](https://tailscale.com) on this computer and your phone, the web view can be read over your tailnet. It
+stays read-only, and it is off unless you ask for it. Name each Tailscale login that may read it:
+
+```sh
+wtop web --tailnet --allow alice@example.com
+tailscale serve --bg 4747    # in another terminal; you run this yourself, wtop never does
+```
+
+Then open `https://<this computer>.<your tailnet>.ts.net` on the phone. `wtop web` prints the address.
+
+- [Tailscale Serve](https://tailscale.com/kb/1312/serve) forwards your tailnet's HTTPS requests to `127.0.0.1:4747` and
+  adds the requester's login name. wtop answers a request only when that login is one you allowed. Find your login
+  with `tailscale status`.
+- `--allow` can repeat, or take a comma-separated list. Without one, `--tailnet` refuses to start.
+- The address comes from `tailscale status`. Pass `--host <name>.ts.net` to set it, with `:<port>` if you serve on a
+  port other than 443.
+- Devices with tags get no login name from Tailscale, so they are refused.
+- **Never use `tailscale funnel`** for this. Funnel puts the server on the public internet, and wtop refuses every
+  request that comes through it.
+- To stop sharing, stop `wtop web`, or turn Serve off with `tailscale serve --https=443 off` (`tailscale serve reset`
+  clears all of your Serve settings).
+
 ## Planned
 
 Not available yet.
@@ -223,7 +248,12 @@ installed, and your system fonts otherwise.
   included, and titles summarize the conversation.
 - `wtop show`, the live view's details, and the web view display conversation text, since that is their purpose.
 - The web view listens on `127.0.0.1` only, rejects other `Host` headers, serves only `GET` requests, and its content
-  security policy blocks loading anything external. Other programs on your computer can still read it.
+  security policy blocks loading anything external. Other programs on your computer can still read it. It refuses
+  requests a proxy forwarded, such as through `tailscale serve`, except as the next point allows.
+- With `--tailnet` (see [From your phone](#from-your-phone)), it also answers requests for your `*.ts.net` name that
+  Tailscale Serve forwards from a login you allowed, and refuses all others, including Funnel. It trusts Tailscale's
+  login header because Serve removes any copy a client sends. Programs on your computer can fake that header, so this
+  shields you from your tailnet, not from them; they can read the web view either way. It logs nothing about requests.
 
 ## How it works
 

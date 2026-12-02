@@ -36,6 +36,9 @@ Other options:
   watch --initial    Report the sessions already there, then watch
   show --json        Print one session as JSON
   web --port <n>     Port for the web view (default 4747)
+  web --tailnet      Also let allowed people read it through tailscale serve (never funnel)
+  web --allow <login>  A tailnet login that may read it, such as alice@example.com; repeat for more
+  web --host <name>  The *.ts.net name to accept (default: this computer's, from tailscale status)
   -h, --help         Show this help
   -V, --version      Show the version
 
