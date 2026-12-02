@@ -35,6 +35,7 @@ wtop web --tailnet --allow alice@example.com   # also readable from your phone, 
 wtop web --send              # the web view can also send to a session that is not running
 wtop config                  # the default panels, as a config file to edit
 wtop send <id|name> <message> # continue a session that is not running, after asking
+wtop open <id|name>          # open a session in a new terminal window, after asking
 wtop --help
 ```
 
@@ -87,6 +88,37 @@ cat prompt.md | wtop send 3f2a1b9c --yes - # - reads the message from stdin
   On Windows, `claude` must be `claude.exe`: a `.cmd` shim would pass the message through `cmd.exe`.
 - `--json` prints a [result record](docs/json.md#send-result). It leaves the message out unless you pass `--full`.
 
+## Open a session
+
+`wtop open <id|name>` opens a session in a **new terminal window**, in the session's folder, under the same session ID.
+For a background session it runs `claude attach <id>`, and for a closed interactive session (see `wtop ls --closed`)
+`claude --resume <full-id>`. wtop starts the terminal and nothing more: it sends no message and never answers a prompt.
+
+```sh
+wtop open 3f2a1b9c             # shows the command, asks, then opens the window
+wtop open nightly --print      # print the command instead of running it
+wtop open 3f2a1b9c --yes       # no question (needed without a terminal)
+```
+
+- It refuses a session that is running in a terminal already, since opening it again would start a second copy, and
+  says which folder it runs in. Switch to that terminal, or use Remote Control. It also refuses an unknown or ambiguous
+  id or name, a session whose folder no longer exists, and a folder or id with control characters or direction marks.
+- It shows the exact command first and asks, as `wtop send` does. `--print` prints it and runs nothing, and `--shell`
+  picks the quoting. On macOS the command opens a script, and the shown text includes what the script runs.
+- The terminal is Windows Terminal (`wt.exe`) on Windows, or else a console window through `cmd.exe /c start`;
+  Terminal.app on macOS; and on Linux the first of `$TERMINAL`, `x-terminal-emulator`, `gnome-terminal`, `konsole`, and
+  `xterm`. If there is none, it prints the command to run yourself and exits with `1`.
+- `--terminal` or `WTOP_TERMINAL` names another terminal, as words or a JSON array. `{cwd}` in a word becomes the
+  folder, and a word that is exactly `{command}` becomes the command, which otherwise goes last. It is a list of
+  arguments, never run through a shell: `WTOP_TERMINAL='["kitty", "--directory", "{cwd}"]'`. The terminal already
+  starts in the session's folder, so most need no `{cwd}`. On Windows, `cmd.exe` and batch files are refused.
+- The folder comes from a transcript, so it never goes into a command line that a terminal or `cmd.exe` parses. The
+  terminal starts in the folder instead (gnome-terminal and konsole are also given it as one argument), and the command
+  holds only the full path of `claude`, fixed words, and an id checked to contain only letters, digits, and dashes. On
+  macOS the folder goes into a one-use script, quoted for `/bin/sh`, that deletes itself when it runs. On Windows,
+  `claude` must be `claude.exe`, as for `wtop send`.
+- In the live view, `o` does the same for the selected session, and asks the same way.
+
 Data goes to stdout and errors to stderr. Exit codes are `0` for success, `1` for failure, and `2` for a usage
 mistake. Color is used only in a terminal, and never when `NO_COLOR` is set.
 
@@ -94,15 +126,16 @@ mistake. Color is used only in a terminal, and never when `NO_COLOR` is set.
 
 Bare `wtop` shows your sessions in the terminal and keeps them current. `--status` and `--folder` narrow it.
 
-| Key                          | Action                                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------- |
-| `q`, Ctrl-C                  | Quit                                                                                        |
-| `j`, `k`, arrows, PgUp, PgDn | Move or scroll. The selection stays on its session when rows reorder.                       |
-| Enter                        | Details of the selected session, including conversation text                                |
-| Esc                          | Back to the list                                                                            |
-| `1` to `9`, `0`              | Show one panel by its position, or all. Without a config, `1` to `5` are the statuses below |
-| `r`                          | Refresh now                                                                                 |
-| `?`                          | Help                                                                                        |
+| Key                          | Action                                                                                            |
+| ---------------------------- | ------------------------------------------------------------------------------------------------- |
+| `q`, Ctrl-C                  | Quit                                                                                              |
+| `j`, `k`, arrows, PgUp, PgDn | Move or scroll. The selection stays on its session when rows reorder.                             |
+| Enter                        | Details of the selected session, including conversation text                                      |
+| Esc                          | Back to the list                                                                                  |
+| `1` to `9`, `0`              | Show one panel by its position, or all. Without a config, `1` to `5` are the statuses below       |
+| `r`                          | Refresh now                                                                                       |
+| `o`                          | Open the selected session in a new terminal, after asking (see [Open a session](#open-a-session)) |
+| `?`                          | Help                                                                                              |
 
 Without a terminal (a pipe, or `TERM=dumb`), it prints the sessions once, as `wtop ls` does, and exits. With
 `NO_COLOR` there is no color or bold, and `>` marks the selection. Narrow terminals drop the ID column, then the folder.
@@ -243,17 +276,6 @@ Then open `https://<this computer>.<your tailnet>.ts.net` on the phone. `wtop we
 - To stop sharing, stop `wtop web`, or turn Serve off with `tailscale serve --https=443 off` (`tailscale serve reset`
   clears all of your Serve settings).
 
-## Planned
-
-Not available yet.
-
-- **Resume a session:** runs the agent's resume command in a fresh terminal, same cwd, same session ID, no manual
-  `--resume` flag wrangling.
-
-Today wtop does not open a terminal. For a background session it shows a `claude attach <id>` command, and for a closed
-one a `claude --resume <id>` command, for you to run yourself. `wtop send` continues a session in the background
-instead.
-
 ## FAQ
 
 ### Where are my sessions?
@@ -302,9 +324,12 @@ installed, and your system fonts otherwise.
 
 ## Privacy
 
-- Reading commands never change anything; only `wtop send` acts, and only when you run it for one session. Every other
-  command and the live view only read, and show resume and attach commands for you to run. The web view only reads
-  unless you start it with `wtop web --send`; then it can send to one session per confirmed click.
+- Reading commands never change anything. Only `wtop send` and `wtop open` act, and only when you run them for one
+  session, or press `o` in the live view and answer yes. Every other command and key only read, and show resume and
+  attach commands for you to run. The web view only reads unless you start it with `wtop web --send`; then it can send
+  to one session per confirmed click.
+- `wtop open` starts a terminal running Claude Code in the session's folder. It sends no message and writes nothing,
+  except on macOS a one-use script in your temporary folder that deletes itself.
 - `wtop send` and the web view hand your message to Claude Code, which sends it to the model as any prompt would. wtop
   itself sends data nowhere and writes the message to no file or log. It writes only the session id of each send, as
   an empty file, to hold the 5-minute wait.
@@ -331,7 +356,8 @@ asked for, read again only when the file changes. Those file formats are undocum
 src/claude/    reads Claude Code's list and files
 src/core/      the session record, panels and their config, ordering, and live updates
 src/commands/  the wtop commands
-src/actions/   what `wtop send` runs; only that command and src/web/send.ts may import it (`lint:imports` checks)
+src/actions/   what `wtop send` and `wtop open` run; only those commands and src/web/send.ts may import it, and only
+               `open` the terminal launcher in src/actions/launch/ (`lint:imports` checks)
 src/tui/       the live terminal view
 src/web/       the web view; with --send, guard.ts checks each request and send.ts acts
 ```
@@ -341,6 +367,11 @@ src/web/       the web view; with --send, guard.ts checks each request and send.
 Developed on Windows. CI runs the tests on Linux and Windows, including the live view in a pseudo-terminal. Suspending and
 resuming with Ctrl-Z was checked on Linux. Reading real sessions on Linux and macOS, and the legacy Windows console, have
 not been tried yet.
+
+`wtop open` was checked on Windows 11 with Windows Terminal and with the `cmd.exe /c start` fallback. On macOS and Linux
+it follows each terminal's documented arguments, and is tested only with a stand-in terminal. To check a desktop,
+`WTOP_REAL_TERMINAL=1 bun test tests/terminal-real.test.ts` opens a real window with an invented command (never
+`claude`) in a folder with an awkward name, and the window closes by itself.
 
 ## License
 

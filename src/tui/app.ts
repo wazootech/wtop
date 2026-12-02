@@ -4,7 +4,8 @@ import type { Feed, Update } from "@/core/feed.ts";
 import type { Session } from "@/core/session.ts";
 import { render } from "./frame.ts";
 import { decodeKeys } from "./keys.ts";
-import { initialState, press, type State, withSessions } from "./state.ts";
+import { createOpening, type Opener } from "./open.ts";
+import { initialState, press, selectedIndex, type State, visible, withSessions } from "./state.ts";
 import type { Screen } from "./terminal.ts";
 
 const TICK_MS = 500; // how often to look for a size change that sent no event, as can happen on Windows
@@ -15,6 +16,8 @@ export interface App {
   screen: Screen;
   matches: (session: Session) => boolean;
   color: boolean;
+  /** Opens the selected session in a new terminal, for the `o` key. Without it, the key says it cannot. */
+  opener?: Opener;
 }
 
 function createView({ screen, color }: App) {
@@ -32,6 +35,7 @@ function createView({ screen, color }: App) {
   return {
     draw,
     loaded: () => state.loaded,
+    selected: () => visible(state)[selectedIndex(state)]?.key,
     change(next: (current: State) => State) {
       state = next(state);
       draw();
@@ -49,8 +53,9 @@ function createView({ screen, color }: App) {
 }
 
 type View = ReturnType<typeof createView>;
+type Opening = ReturnType<typeof createOpening>;
 
-function onKeys(app: App, view: View, quit: () => void) {
+function onKeys(app: App, view: View, opening: Opening, quit: () => void) {
   let held = "";
   return (chunk: string) => {
     const read = decodeKeys(chunk, held);
@@ -60,6 +65,9 @@ function onKeys(app: App, view: View, quit: () => void) {
       if (action === "quit") return quit();
       if (action === "refresh") app.feed.refresh();
       if (action === "suspend") return app.screen.suspend();
+      if (action === "open") void opening.ask(view.selected());
+      if (action === "confirm") void opening.confirm();
+      if (action === "cancel") opening.cancel();
     }
     view.draw();
   };
@@ -92,7 +100,9 @@ export function runView(app: App): Promise<NodeJS.Signals | undefined> {
     const finish = (signal?: NodeJS.Signals) => (close(), resolve(signal));
     const fail = (error: Error) => (close(), reject(error));
     undo.push(redirectDiagnostics((notice) => view.change((state) => ({ ...state, notice }))));
-    app.screen.onInput(onKeys(app, view, finish));
+    // Opening finishes after a key, so it must not draw once the view has closed.
+    const opening = createOpening(app.opener, (next) => done || view.change(next));
+    app.screen.onInput(onKeys(app, view, opening, finish));
     app.screen.onResize(view.draw);
     // Ctrl-C normally arrives as a key. A real interrupt signal means the same thing.
     app.screen.onSignal((signal) => finish(signal === "SIGINT" ? undefined : signal));

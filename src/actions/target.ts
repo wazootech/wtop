@@ -1,9 +1,8 @@
-// Finds the one session `wtop send` acts on, and whether Claude Code reports it as running.
-import type { AgentEntry } from "@/claude/agents.ts";
+// Finds the one session `wtop send` or `wtop open` acts on, and whether Claude Code reports it as running.
+import { type AgentEntry, listAgents } from "@/claude/agents.ts";
 import { findSession } from "@/commands/show.ts";
-import type { CollectClosed } from "@/core/closed.ts";
-import { DEFAULT_SINCE_MS } from "@/core/closed.ts";
-import type { Collect } from "@/core/collect.ts";
+import { type CollectClosed, createClosedCollector, DEFAULT_SINCE_MS } from "@/core/closed.ts";
+import { type Collect, createCollector, defaultClaudeDir } from "@/core/collect.ts";
 
 export interface Target {
   /** The id wtop matched, as `wtop ls` shows it. */
@@ -13,6 +12,10 @@ export interface Target {
   id: string;
   /** Untrusted: it comes from Claude Code's list or a transcript. */
   cwd: string;
+  /** What Claude Code lists it as, such as `background` or `interactive`, or `closed` for a closed session. */
+  kind?: string;
+  /** For a background session, the short id `claude attach` takes. Untrusted, like `cwd`. */
+  job?: string;
 }
 
 export interface Sources {
@@ -22,13 +25,25 @@ export interface Sources {
   listActive: () => Promise<AgentEntry[]>;
 }
 
+export const machineSources = (): Sources => ({
+  collect: createCollector(defaultClaudeDir()),
+  collectClosed: createClosedCollector(defaultClaudeDir()),
+  listActive: () => listAgents(false),
+});
+
+/** The id in the `claude attach <id>` command the session record carries. */
+const jobOf = (attach?: string) => /^claude attach (\S+)$/.exec(attach ?? "")?.[1];
+
 /** Listed sessions (running, or finished in the background) and recently closed ones. */
 export async function findTarget(query: string, sources: Sources): Promise<Target> {
   const listed = await sources.collect(true);
   const closed = await sources.collectClosed(listed, DEFAULT_SINCE_MS);
   const candidates: Target[] = [
-    ...listed.map((s) => ({ key: s.key, name: s.name, id: s.transcriptId ?? s.key, cwd: s.cwd })),
-    ...closed.map((s) => ({ key: s.key, id: s.key, cwd: s.cwd })),
+    ...listed.map((s) => {
+      const id = s.transcriptId ?? s.key;
+      return { key: s.key, name: s.name, id, cwd: s.cwd, kind: s.kind, job: jobOf(s.attach) };
+    }),
+    ...closed.map((s) => ({ key: s.key, id: s.key, cwd: s.cwd, kind: "closed" })),
   ];
   return findSession(candidates, query);
 }
