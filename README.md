@@ -33,6 +33,7 @@ wtop watch --status needs    # a line each time a session starts waiting
 wtop web                     # the web view at http://127.0.0.1:4747
 wtop web --tailnet --allow alice@example.com   # also readable from your phone, through tailscale serve
 wtop config                  # the default panels, as a config file to edit
+wtop send <id|name> <message> # continue a session that is not running, after asking
 wtop --help
 ```
 
@@ -53,6 +54,32 @@ quoted for POSIX shells and for PowerShell. wtop never runs it:
 ```sh
 wtop ls --closed --json | jq -r 'select(.folder == "api") | .resumeIn.posix' | head -1
 ```
+
+## Send to a session
+
+`wtop send <id|name> <message>` gives a session that is **not running** a new prompt. It runs
+`claude --resume <full-id> --bg -- <message>` in the session's folder, so Claude Code continues the conversation in the
+background under the same ID. Find the session with `wtop ls` or `wtop ls --closed`; `claude attach <id>` opens it
+afterwards.
+
+```sh
+wtop send 3f2a1b9c "run the tests again and fix what fails"
+wtop send 3f2a1b9c --print "..."          # print the command instead of running it
+cat prompt.md | wtop send 3f2a1b9c --yes - # - reads the message from stdin
+```
+
+- It acts on one session, and only when you run it. It shows the exact command first and asks. Without a terminal, or
+  with the message on stdin, it needs `--yes`. `--shell posix` or `--shell powershell` picks how the shown command is
+  quoted (PowerShell on Windows by default, unless `SHELL` or `MSYSTEM` is set).
+- It refuses a session that `claude agents --json` reports as active, because Claude Code would start a copy instead.
+  That includes a background session for a few minutes after it finishes. Reply to a running session in the session,
+  or with Remote Control. wtop never answers a permission prompt and never types into a running session.
+- If Claude Code starts a copy anyway, wtop says so and exits with `1`. The copy has the message; `claude agents` lists
+  it. This happened with a session woken seconds earlier, which `claude agents` did not list as active yet.
+- It refuses an unknown or ambiguous id or name, and a session whose folder no longer exists.
+- `claude` runs by its full path from your PATH, with the id and message as separate arguments, never through a shell.
+  On Windows, `claude` must be `claude.exe`: a `.cmd` shim would pass the message through `cmd.exe`.
+- `--json` prints a [result record](docs/json.md#send-result). It leaves the message out unless you pass `--full`.
 
 Data goes to stdout and errors to stderr. Exit codes are `0` for success, `1` for failure, and `2` for a usage
 mistake. Color is used only in a terminal, and never when `NO_COLOR` is set.
@@ -190,9 +217,9 @@ Not available yet.
 - **Resume a session:** runs the agent's resume command in a fresh terminal, same cwd, same session ID, no manual
   `--resume` flag wrangling.
 
-Today wtop does not start or resume sessions. For a background session it shows a `claude attach <id>` command, and
-for a closed one a `claude --resume <id>` command, for you to run yourself. Resuming would be a change, since wtop only
-reads now.
+Today wtop does not open a terminal. For a background session it shows a `claude attach <id>` command, and for a closed
+one a `claude --resume <id>` command, for you to run yourself. `wtop send` continues a session in the background
+instead.
 
 ## FAQ
 
@@ -242,8 +269,10 @@ installed, and your system fonts otherwise.
 
 ## Privacy
 
-- wtop only reads. It never changes a session or sends data anywhere. It shows resume and attach commands for you to
-  run, and never runs them.
+- Reading commands never change anything; only `wtop send` acts, and only when you run it for one session. Every other
+  command, the live view, and the web view only read, and show resume and attach commands for you to run.
+- `wtop send` hands your message to Claude Code, which sends it to the model as any prompt would. wtop itself sends
+  data nowhere and writes the message to no file or log.
 - JSON output leaves out conversation text unless you pass `--full`. Titles, folder paths, and pull request links are
   included, and titles summarize the conversation.
 - `wtop show`, the live view's details, and the web view display conversation text, since that is their purpose.
@@ -265,6 +294,7 @@ asked for, read again only when the file changes. Those file formats are undocum
 src/claude/    reads Claude Code's list and files
 src/core/      the session record, panels and their config, ordering, and live updates
 src/commands/  the wtop commands
+src/actions/   what `wtop send` runs; only that command may import it (`bun run lint:imports` checks)
 src/tui/       the live terminal view
 src/web/       the web view
 ```
