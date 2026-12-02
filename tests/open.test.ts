@@ -2,10 +2,10 @@
 // from made-up sessions; never copy real session data into this repository.
 import { afterAll, expect, test } from "bun:test";
 import { existsSync, realpathSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { findLauncher, type Machine } from "@/actions/launch/find.ts";
-import { showLaunch } from "@/actions/launch/start.ts";
+import { showLaunch, type Spawn, type SpawnOptions, startTerminal } from "@/actions/launch/start.ts";
 import { type Launch, macTerminal, parseTemplate } from "@/actions/launch/terminals.ts";
 import { planOpen } from "@/actions/open.ts";
 
@@ -140,6 +140,61 @@ test("a chosen terminal is an argument template, never a shell command", () => {
     expect(() => launch("C:\\w", windows, chosen)).toThrow("does not start");
 });
 
+test("refuses {cwd} after a shell or interpreter, which would read the folder as code", () => {
+  const found = {
+    pwsh: "C:\\Program Files\\PowerShell\\7\\pwsh.EXE",
+    bash: "/bin/bash",
+    kitty: "/b/kitty",
+    "python3.12": "/usr/bin/python3.12",
+    wsl: "C:\\Windows\\System32\\wsl.exe",
+  };
+  const on = machine("linux", found);
+  for (const chosen of [
+    '["pwsh", "-NoExit", "-Command", "cd {cwd}"]',
+    '["bash", "-c", "cd {cwd}; exec \\"$0\\""]',
+    '["kitty", "bash", "-c", "cd {cwd}"]',
+    '["kitty", "/usr/bin/env", "SH", "-c", "cd {cwd}"]',
+    "python3.12 {cwd}",
+    "wsl cd {cwd}",
+  ]) {
+    expect(() => launch("/w/$(touch pwned)", on, chosen)).toThrow("would read the folder in {cwd} as code");
+  }
+  expect(launch("/w", on, '["kitty", "--directory", "{cwd}", "bash"]').argv.slice(0, 4)).toEqual([
+    "/b/kitty",
+    "--directory",
+    "/w",
+    "bash",
+  ]);
+  expect(launch("/w", on, "bash -l").argv).toEqual(["/bin/bash", "-l", ...words]); // no folder in it, nothing to read
+});
+
+/** A stand-in for Bun.spawn that records what it was asked to start. */
+function recorder(code = 0) {
+  const started: { argv: string[]; options: SpawnOptions }[] = [];
+  const spawn: Spawn = (argv, options) => {
+    started.push({ argv, options });
+    return { exited: Promise.resolve(code), unref: () => {} };
+  };
+  return { started, spawn };
+}
+
+test("passes cmd.exe its line verbatim, and every other terminal its arguments quoted as usual", async () => {
+  const { started, spawn } = recorder();
+  await startTerminal(launch("C:\\w", machine("win32", {}, { SystemRoot: "C:\\Windows" })), spawn);
+  await startTerminal(launch("C:\\w", machine("win32", { wt: WT })), spawn);
+  expect(started.map(({ options }) => options.windowsVerbatimArguments)).toEqual([true, undefined]);
+  expect(started[0]?.options).toMatchObject({ cwd: "C:\\w", stdio: ["ignore", "ignore", "ignore"] });
+});
+
+test("never writes the macOS script over a file that is already there", async () => {
+  const path = `${scratch}/taken.command`;
+  await writeFile(path, "someone else's\n");
+  const { started, spawn } = recorder();
+  await expect(startTerminal(macTerminal(unix, "/w", path), spawn)).rejects.toThrow("EEXIST");
+  expect(await readFile(path, "utf8")).toBe("someone else's\n");
+  expect(started).toEqual([]);
+});
+
 test("shows the exact command for each shell", () => {
   const wt = launch("C:\\it's", machine("win32", { wt: WT }));
   expect(showLaunch(wt, "powershell")).toBe(
@@ -192,7 +247,7 @@ test("the import check lets only open reach the launcher, and only cli reach ope
     "src/actions/launch/find.ts": 'import { start } from "./start.ts";\n',
     "src/commands/open.ts":
       'import { start } from "@/actions/launch/start.ts";\nimport type { Opener } from "@/tui/open.ts";\n',
-    "src/cli.ts": 'import { open } from "./commands/open.ts";\n',
+    "src/cli.ts": 'const open = async () => (await import("./commands/open.ts")).open;\n',
     "tests/a.test.ts": 'import { start } from "@/actions/launch/start.ts";\n',
   });
   expect(ok).toEqual({ code: 0, err: "" });

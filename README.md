@@ -74,13 +74,16 @@ cat prompt.md | wtop send 3f2a1b9c --yes - # - reads the message from stdin
   with the message on stdin, it needs `--yes`. `--shell posix` or `--shell powershell` picks how the shown command is
   quoted (PowerShell on Windows by default, unless `SHELL` or `MSYSTEM` is set).
 - It refuses a session that `claude agents --json` reports as active, because Claude Code would start a copy instead.
-  That includes a background session for a few minutes after it finishes. Reply to a running session in the session,
-  or with Remote Control. wtop never answers a permission prompt and never types into a running session.
-- After sending, wtop refuses another send to the same session for 5 minutes. A session woken seconds earlier may not
-  be listed as active yet, and a second send then started a copy. Claude Code keeps a finished session listed for 3 to
-  5 minutes anyway, so the wait rarely matters. The claim is an empty file named after the session id in
-  `~/.local/state/wtop/sent/` (or `$WTOP_STATE_DIR/sent/`), shared by `wtop send` and `wtop web --send`. Deleting it
-  ends the wait.
+  That includes a finished background session: Claude Code can go on listing one as active for a long time (more than
+  15 minutes has been seen; how long is not documented). `claude stop <id>` stops it and keeps its conversation, and
+  wtop's refusal names that command. Reply to a running session in the session, or with Remote Control. wtop never
+  answers a permission prompt and never types into a running session.
+- After sending to a session, or opening a closed one, wtop refuses to send to it or open it again for 5 minutes, and
+  says so. A session woken seconds earlier may not be listed as active yet, and a second send then started a copy. The
+  claim is an empty file named after the session id in `~/.local/state/wtop/sent/` (or `$WTOP_STATE_DIR/sent/`),
+  shared by `wtop send`, `wtop open`, and `wtop web --send`. Deleting it ends the wait. When `claude` cannot start,
+  such as for a message too long for the command line (about 32,000 characters on Windows), wtop says why and keeps no
+  claim.
 - If Claude Code starts a copy anyway, wtop says so and exits with `1`. The copy has the message; `claude agents` lists
   it.
 - It refuses an unknown or ambiguous id or name, and a session whose folder no longer exists.
@@ -103,6 +106,8 @@ wtop open 3f2a1b9c --yes       # no question (needed without a terminal)
 - It refuses a session that is running in a terminal already, since opening it again would start a second copy, and
   says which folder it runs in. Switch to that terminal, or use Remote Control. It also refuses an unknown or ambiguous
   id or name, a session whose folder no longer exists, and a folder or id with control characters or direction marks.
+- A closed session waits 5 minutes after wtop sent to it or opened it, and opening one claims it the same way, so a
+  send right after an open waits too (see [Send to a session](#send-to-a-session)).
 - It shows the exact command first and asks, as `wtop send` does. `--print` prints it and runs nothing, and `--shell`
   picks the quoting. On macOS the command opens a script, and the shown text includes what the script runs.
 - The terminal is Windows Terminal (`wt.exe`) on Windows, or else a console window through `cmd.exe /c start`;
@@ -111,12 +116,15 @@ wtop open 3f2a1b9c --yes       # no question (needed without a terminal)
 - `--terminal` or `WTOP_TERMINAL` names another terminal, as words or a JSON array. `{cwd}` in a word becomes the
   folder, and a word that is exactly `{command}` becomes the command, which otherwise goes last. It is a list of
   arguments, never run through a shell: `WTOP_TERMINAL='["kitty", "--directory", "{cwd}"]'`. The terminal already
-  starts in the session's folder, so most need no `{cwd}`. On Windows, `cmd.exe` and batch files are refused.
+  starts in the session's folder, so most need no `{cwd}`. `{cwd}` after a shell or interpreter, as in
+  `["bash", "-c", "cd {cwd}"]` or `pwsh -Command`, or after a program that hands its words to a shell (`ssh`, `wsl`), is
+  refused, since the folder would be read as code. On Windows, `cmd.exe` and batch files are refused.
 - The folder comes from a transcript, so it never goes into a command line that a terminal or `cmd.exe` parses. The
   terminal starts in the folder instead (gnome-terminal and konsole are also given it as one argument), and the command
-  holds only the full path of `claude`, fixed words, and an id checked to contain only letters, digits, and dashes. On
-  macOS the folder goes into a one-use script, quoted for `/bin/sh`, that deletes itself when it runs. On Windows,
-  `claude` must be `claude.exe`, as for `wtop send`.
+  holds only the full path of `claude`, fixed words, and an id checked to contain only letters, digits, and dashes. The
+  one exception is macOS: the folder goes into a one-use script that `/bin/sh` runs, inside single quotes (a `'` in it
+  written as `'\''`), and the script deletes itself when it runs. On Windows, `claude` must be `claude.exe`, as for
+  `wtop send`.
 - In the live view, `o` does the same for the selected session, and asks the same way.
 
 Data goes to stdout and errors to stderr. Exit codes are `0` for success, `1` for failure, and `2` for a usage
@@ -231,7 +239,7 @@ hidden server keeps no log, so to see errors, remove it and run `wtop web`.
 command, `claude --resume <id> --bg -- '<message>'` with the message cut to 40 characters, and the folder it runs in;
 only the **Send** click after it runs anything. The server makes every check `wtop send` makes, again, on that click:
 it refuses a running session, an unknown or ambiguous id, a missing folder, control characters, and a session wtop sent
-to in the last 5 minutes. One session per request; nothing runs in bulk. At most 6 requests a minute are answered,
+to or opened in the last 5 minutes. One session per request; nothing runs in bulk. At most 6 requests a minute are answered,
 across all sessions. **Sent from here** lists what this server sent (time, session id, outcome, never the message) and
 how many requests its checks refused. Without `--send`, the server answers `GET` requests only, as before.
 
@@ -331,8 +339,8 @@ installed, and your system fonts otherwise.
 - `wtop open` starts a terminal running Claude Code in the session's folder. It sends no message and writes nothing,
   except on macOS a one-use script in your temporary folder that deletes itself.
 - `wtop send` and the web view hand your message to Claude Code, which sends it to the model as any prompt would. wtop
-  itself sends data nowhere and writes the message to no file or log. It writes only the session id of each send, as
-  an empty file, to hold the 5-minute wait.
+  itself sends data nowhere and writes the message to no file or log. It writes only the session id of each send, and of
+  each open of a closed session, as an empty file, to hold the 5-minute wait.
 - JSON output leaves out conversation text unless you pass `--full`. Titles, folder paths, and pull request links are
   included, and titles summarize the conversation.
 - `wtop show`, the live view's details, and the web view display conversation text, since that is their purpose.
@@ -357,7 +365,8 @@ src/claude/    reads Claude Code's list and files
 src/core/      the session record, panels and their config, ordering, and live updates
 src/commands/  the wtop commands
 src/actions/   what `wtop send` and `wtop open` run; only those commands and src/web/send.ts may import it, and only
-               `open` the terminal launcher in src/actions/launch/ (`lint:imports` checks)
+               `open` the terminal launcher in src/actions/launch/. Those three load only when used, so other commands
+               never load it (`lint:imports` checks)
 src/tui/       the live terminal view
 src/web/       the web view; with --send, guard.ts checks each request and send.ts acts
 ```

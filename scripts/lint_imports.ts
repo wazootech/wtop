@@ -1,12 +1,17 @@
 /**
- * lint_imports.ts — Fails on two kinds of import in src/ and tests/:
+ * lint_imports.ts — Fails on these kinds of import in src/ and tests/:
  *
  * - A "../" relative import. Internal codebase imports use the "@" import-map alias.
  * - Reading code that can reach an action. Only src/actions/, the `send` and `open` commands, and the web view's send
  *   module may import src/actions/, and only the `open` command may import the terminal launcher in
  *   src/actions/launch/. Only src/cli.ts may import the `send` and `open` commands, and only the `web` command (for
  *   `--send`) may import the web send module, so `ls`, `show`, `watch`, the web server, the live view, and src/core
- *   cannot. The live view opens a session through an interface that src/cli.ts hands it.
+ *   cannot. Those two may load them only with import(), so no other command loads action code. The live view opens a
+ *   session through an interface that src/cli.ts hands it.
+ * - In src/, an import() or require() whose module is computed, since it cannot be checked.
+ *
+ * It reads `import`, `export ... from`, `import()`, and `require()` with any quotes, in .ts, .tsx, .mts, .cts, .js, .jsx,
+ * .mjs, and .cjs files, and compares paths without regard to case, as Windows and macOS find files.
  *
  * Run with `bun scripts/lint_imports.ts` from the repository root.
  */
@@ -16,20 +21,23 @@ import { join, posix } from "node:path";
 import process from "node:process";
 
 const ROOTS = ["src", "tests"];
-const PATTERN = /from\s+["']\.\.\//;
-const SPECIFIER = /(?:from\s+|import\s*\(\s*|import\s+)["']([^"']+)["']/g;
+const SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i;
+// The keyword, then a module name in any quotes. A template with `${` is computed, so it is not a name.
+const SPECIFIER = /(\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)(?:(["'])([^"'\n]*)\2|`([^`$]*)`)/g;
+const CALL = /\b(import|require)\s*\(\s*(?!["'][^"']*["']\s*[,)]|`[^`$]*`\s*[,)])/g;
 const SEND = "src/commands/send.ts";
 const WEB_SEND = "src/web/send.ts";
 const OPEN = "src/commands/open.ts";
 const LAUNCH = "src/actions/launch/";
 
-/** Where an import inside src/ points, as a path from the repository root, or undefined for packages. */
+/** Where an import inside src/ points, as a lower-case path from the repository root, or undefined for packages. */
 function target(file: string, specifier: string): string | undefined {
-  if (specifier.startsWith("@/")) return posix.join("src", specifier.slice(2));
-  if (specifier.startsWith(".")) return posix.join(posix.dirname(file), specifier);
+  if (specifier.startsWith("@/")) return posix.join("src", specifier.slice(2)).toLowerCase();
+  if (specifier.startsWith(".")) return posix.join(posix.dirname(file), specifier).toLowerCase();
   return undefined;
 }
 
+/** Whether `file` may import `to` at all. Both are lower case. */
 function allowed(file: string, to: string): boolean {
   if (to.startsWith(LAUNCH)) return file.startsWith(LAUNCH) || file === OPEN;
   if (to.startsWith("src/actions/")) {
@@ -40,23 +48,34 @@ function allowed(file: string, to: string): boolean {
   return true;
 }
 
+/** The commands that act load only on demand. */
+const mustBeLazy = (to: string) => to === SEND || to === OPEN || to === WEB_SEND;
+
 let violations = 0;
 const fail = (message: string) => (console.error(message), violations++);
 
+function check(file: string, text: string): void {
+  const at = (index: number) => `${file}:${text.slice(0, index).split("\n").length}`;
+  const own = file.toLowerCase();
+  for (const match of text.matchAll(SPECIFIER)) {
+    const [, keyword = ""] = match;
+    const specifier = match[3] ?? match[4] ?? "";
+    if (specifier.startsWith("../")) fail(`${at(match.index)}: relative import: ${match[0]}`);
+    if (!own.startsWith("src/")) continue; // Tests may import anything.
+    const to = target(own, specifier);
+    if (!to) continue;
+    if (!allowed(own, to)) fail(`${at(match.index)}: reading code must not import ${to}`);
+    else if (mustBeLazy(to) && !/^import\s*\(/.test(keyword)) fail(`${at(match.index)}: load ${to} only with import()`);
+  }
+  if (!own.startsWith("src/")) return;
+  for (const match of text.matchAll(CALL)) fail(`${at(match.index)}: a computed ${match[1]}() cannot be checked`);
+}
+
 for (const root of ROOTS) {
-  for (const entry of await readdir(root, { recursive: true })) {
-    if (!entry.endsWith(".ts")) continue;
+  for (const entry of await readdir(root, { recursive: true }).catch(() => [])) {
+    if (!SOURCE.test(entry)) continue;
     const path = join(root, entry);
-    const file = path.replaceAll("\\", "/");
-    const text = await readFile(path, "utf8");
-    for (const [i, line] of text.split("\n").entries()) {
-      if (PATTERN.test(line)) fail(`${file}:${i + 1}: relative import: ${line.trim()}`);
-      if (!file.startsWith("src/")) continue; // Tests may import anything.
-      for (const [, specifier = ""] of line.matchAll(SPECIFIER)) {
-        const to = target(file, specifier);
-        if (to && !allowed(file, to)) fail(`${file}:${i + 1}: reading code must not import ${to}`);
-      }
-    }
+    check(path.replaceAll("\\", "/"), await readFile(path, "utf8"));
   }
 }
 

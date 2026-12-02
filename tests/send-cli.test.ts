@@ -119,8 +119,28 @@ test("reports plainly, and fails, when Claude Code starts a copy", async () => {
   expect(result.err).toContain("started a copy of the session");
 });
 
+test("refuses a message too long to pass, plainly, and leaves no claim behind", async () => {
+  await writeClosed(fake, ID(1), fake.work);
+  const long = wtop(fake, ["send", ID(1), "--yes", "-"], "x".repeat(140_000));
+  expect(long.code).toBe(1);
+  expect(long.err).toContain("the message is too long");
+  expect(long.err).not.toContain("uv_spawn");
+  expect(await Bun.file(`${fake.dir}/state/sent/${ID(1)}`).exists()).toBe(false);
+  expect(wtop(fake, ["send", ID(1), "--yes", "hi"]).code).toBe(0);
+  expect((await calls(fake)).map((call) => call.args.at(-1))).toEqual(["hi"]);
+});
+
+test("refuses a finished background session Claude Code still lists, and says claude stop frees it", async () => {
+  const entry = { kind: "background", state: "done", id: "7fa04cd4", sessionId: ID(2), cwd: fake.work, startedAt: 1 };
+  await setAgents(fake, [entry], [entry]);
+  const result = wtop(fake, ["send", ID(2), "--yes", "hello"]);
+  expect(result.code).toBe(1);
+  expect(result.err).toContain("`claude stop 7fa04cd4` frees it");
+  expect(await calls(fake)).toEqual([]);
+});
+
 /** Answers the confirmation in a pseudo-terminal, as a person would. */
-async function answer(reply: string): Promise<{ code: number; output: string }> {
+async function answer(reply: string, meanwhile = async () => {}): Promise<{ code: number; output: string }> {
   let output = "";
   const decoder = new TextDecoder();
   const child = Bun.spawn([process.execPath, CLI, "send", ID(1), "hello"], {
@@ -132,6 +152,7 @@ async function answer(reply: string): Promise<{ code: number; output: string }> 
       if (waited > 15_000) throw new Error(`never asked: ${JSON.stringify(output.slice(-400))}`);
       await Bun.sleep(20);
     }
+    await meanwhile();
     child.terminal?.write(`${reply}\r`);
     return { code: await child.exited, output };
   } finally {
@@ -148,4 +169,13 @@ test("in a terminal, shows the command and sends only after yes", async () => {
   expect(await calls(fake)).toEqual([]);
   expect((await answer("y")).code).toBe(0);
   expect((await calls(fake)).map((call) => call.args.at(-1))).toEqual(["hello"]);
+}, 60_000);
+
+test("in a terminal, checks again after yes, since the session may have started meanwhile", async () => {
+  await writeClosed(fake, ID(1), fake.work);
+  const entry = { kind: "interactive", status: "idle", sessionId: ID(1), cwd: fake.work, startedAt: 1 };
+  const result = await answer("y", () => setAgents(fake, [entry], [entry]));
+  expect(result.code).toBe(1);
+  expect(result.output).toContain("is running");
+  expect(await calls(fake)).toEqual([]);
 }, 60_000);
