@@ -10,8 +10,8 @@ Owner: [@EthanThatOneKid](https://github.com/EthanThatOneKid). Status: pre-relea
 Needs [Bun](https://bun.com) 1.4.5 or newer and Claude Code. Clone the repository and put `wtop` on your PATH:
 
 ```sh
-git clone https://github.com/wazootech/wazootop
-cd wazootop
+git clone https://github.com/wazootech/wtop
+cd wtop
 bun link
 ```
 
