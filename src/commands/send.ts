@@ -10,6 +10,7 @@ import {
   type Shell,
   withoutMessage,
 } from "@/actions/command.ts";
+import { createLedger, recentlySent } from "@/actions/ledger.ts";
 import { type RunResult, checkFolder, run } from "@/actions/run.ts";
 import { findTarget, isRunning, type Sources, type Target } from "@/actions/target.ts";
 import { listAgents } from "@/claude/agents.ts";
@@ -102,11 +103,16 @@ export async function send(args: string[], from: Sources = sources()): Promise<v
     );
   }
   if (values.print) return print([values.json ? JSON.stringify(record(plan, "printed", full)) : display(plan, shell)]);
+  // A session wtop woke moments ago may not be listed as running yet, so a second send would start a copy.
+  const ledger = createLedger();
+  const wait = await ledger.wait(plan.id);
+  if (wait > 0) throw recentlySent(plan.id, wait);
   process.stderr.write(`wtop will run:\n  ${display(plan, shell)}\n`);
   if (!values.yes) {
     if (!(await confirm())) throw new Error("not sent");
     await refuseRunning(target, from); // It may have started while you read the command.
   }
+  await ledger.claim(plan.id); // fails if another send claimed the session meanwhile
   const result = await run(plan);
   report(result, Boolean(values.json), JSON.stringify(record(plan, result.outcome, full, result)));
 }

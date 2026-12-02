@@ -71,6 +71,7 @@ export function runPage(script: string) {
     activeElement: undefined,
     documentElement: { dataset: {} },
     getElementById: byId,
+    querySelector: () => null, // the send token is absent, as without --send
     createElement: (tag: string) => new FakeElement(tag),
     addEventListener: () => {},
   };

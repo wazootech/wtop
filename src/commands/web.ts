@@ -10,7 +10,12 @@ import { TAILNET_OPTIONS, tailnetAccess } from "./tailnet.ts";
 export const DEFAULT_PORT = 4747;
 
 export async function web(args: string[]): Promise<void> {
-  const options = { port: { type: "string" }, config: { type: "string" }, ...TAILNET_OPTIONS } as const;
+  const options = {
+    port: { type: "string" },
+    config: { type: "string" },
+    send: { type: "boolean" },
+    ...TAILNET_OPTIONS,
+  } as const;
   const { values, positionals } = parse(args, options);
   rejectExtra(positionals);
   const port = Number(values.port ?? DEFAULT_PORT);
@@ -21,11 +26,14 @@ export async function web(args: string[]): Promise<void> {
   const collectClosed = machine.closedCollector();
   const closed: CollectClosed = async (owners, since) => (await collectClosed(owners, since)).map(withoutText);
   const feed = createFeed(claudeDir, machine.collector(), arrange, closed);
-  const server = serve(feed, port, tailnet);
+  // Action code is loaded only with --send, so the read-only server never holds it.
+  const actions = values.send ? (await import("@/web/send.ts")).createSendActions() : undefined;
+  const server = serve(feed, port, tailnet, actions);
   console.error(`wtop web view: http://127.0.0.1:${server.port}`);
+  if (actions) console.error("Sending is on: the page can continue a session that is not running, after you confirm.");
   if (tailnet) {
     const people = tailnet.logins.size === 1 ? "1 allowed login" : `${tailnet.logins.size} allowed logins`;
-    console.error(`Tailnet access, read-only, for ${people}: https://${tailnet.host}`);
+    console.error(`Tailnet access, ${actions ? "with sending" : "read-only"}, for ${people}: https://${tailnet.host}`);
     console.error(`It answers once you run: tailscale serve --bg ${server.port}  (never tailscale funnel)`);
   }
 }

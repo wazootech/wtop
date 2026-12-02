@@ -32,6 +32,7 @@ wtop show <id|name>          # everything about one session
 wtop watch --status needs    # a line each time a session starts waiting
 wtop web                     # the web view at http://127.0.0.1:4747
 wtop web --tailnet --allow alice@example.com   # also readable from your phone, through tailscale serve
+wtop web --send              # the web view can also send to a session that is not running
 wtop config                  # the default panels, as a config file to edit
 wtop send <id|name> <message> # continue a session that is not running, after asking
 wtop --help
@@ -74,8 +75,13 @@ cat prompt.md | wtop send 3f2a1b9c --yes - # - reads the message from stdin
 - It refuses a session that `claude agents --json` reports as active, because Claude Code would start a copy instead.
   That includes a background session for a few minutes after it finishes. Reply to a running session in the session,
   or with Remote Control. wtop never answers a permission prompt and never types into a running session.
+- After sending, wtop refuses another send to the same session for 5 minutes. A session woken seconds earlier may not
+  be listed as active yet, and a second send then started a copy. Claude Code keeps a finished session listed for 3 to
+  5 minutes anyway, so the wait rarely matters. The claim is an empty file named after the session id in
+  `~/.local/state/wtop/sent/` (or `$WTOP_STATE_DIR/sent/`), shared by `wtop send` and `wtop web --send`. Deleting it
+  ends the wait.
 - If Claude Code starts a copy anyway, wtop says so and exits with `1`. The copy has the message; `claude agents` lists
-  it. This happened with a session woken seconds earlier, which `claude agents` did not list as active yet.
+  it.
 - It refuses an unknown or ambiguous id or name, and a session whose folder no longer exists.
 - `claude` runs by its full path from your PATH, with the id and message as separate arguments, never through a shell.
   On Windows, `claude` must be `claude.exe`: a `.cmd` shim would pass the message through `cmd.exe`.
@@ -174,7 +180,7 @@ starts needing you. Clicking a notification opens that session. Notifications ne
 After the status groups comes a collapsed **Closed** group: interactive sessions closed in the last 30 days, one row
 each with title, folder, age, and `claude --resume <id>`. Open a row to copy that command, run from the session's
 folder, for a POSIX shell or for PowerShell. Closed sessions never count as needing you and never notify. The page only
-copies the command; it does not run it.
+copies the command; it does not run it, unless you start it with `--send` (below).
 
 To start it at every Windows login, with no window:
 
@@ -186,10 +192,37 @@ To start it at every Windows login, with no window:
 Run it from the folder the server should run from, and again after moving that folder or pulling server changes. The
 hidden server keeps no log, so to see errors, remove it and run `wtop web`.
 
+### Sending from the web view
+
+`wtop web --send` adds a message box to closed sessions and finished background sessions. **Preview** shows the exact
+command, `claude --resume <id> --bg -- '<message>'` with the message cut to 40 characters, and the folder it runs in;
+only the **Send** click after it runs anything. The server makes every check `wtop send` makes, again, on that click:
+it refuses a running session, an unknown or ambiguous id, a missing folder, control characters, and a session wtop sent
+to in the last 5 minutes. One session per request; nothing runs in bulk. At most 6 requests a minute are answered,
+across all sessions. **Sent from here** lists what this server sent (time, session id, outcome, never the message) and
+how many requests its checks refused. Without `--send`, the server answers `GET` requests only, as before.
+
+What it defends against, and what it does not:
+
+- **Web pages in your browser.** Any site you visit can make your browser send a request to `127.0.0.1:4747`, without
+  seeing the answer. A request that acts must be a `POST` with `Content-Type: application/json`, an `Origin` header that
+  exactly matches the page's own origin (a missing or `null` one is refused), `Sec-Fetch-Site: same-origin` when the
+  browser sends it, and a random token in an `X-Wtop-Token` header. The token is made when the server starts and is
+  only in the page itself, which other sites cannot read. A form or a plain cross-site request can carry none of these.
+  The `Host` check still stops DNS rebinding, and the page's content security policy allows only its own script (by a
+  per-response nonce), and no outside loads, frames, or form targets.
+- **Your tailnet.** With `--tailnet`, sending also needs a login on your `--allow` list, set by Tailscale Serve.
+- **Programs on this computer: not defended.** Any program that can connect to `127.0.0.1` can read the page and its
+  token, set any header, including a fake `Tailscale-User-Login`, and send as you. A program running as you can already
+  run `claude` itself, so on a computer only you use this adds nothing. On a computer shared with other accounts,
+  do not use `--send`: they could start Claude Code with your permissions.
+- Anyone who holds an allowlisted Tailscale account or your unlocked phone can send.
+
 ### From your phone
 
 With [Tailscale](https://tailscale.com) on this computer and your phone, the web view can be read over your tailnet. It
-stays read-only, and it is off unless you ask for it. Name each Tailscale login that may read it:
+is off unless you ask for it, and read-only unless you also pass `--send` (see
+[Sending from the web view](#sending-from-the-web-view)). Name each Tailscale login that may read it:
 
 ```sh
 wtop web --tailnet --allow alice@example.com
@@ -270,19 +303,23 @@ installed, and your system fonts otherwise.
 ## Privacy
 
 - Reading commands never change anything; only `wtop send` acts, and only when you run it for one session. Every other
-  command, the live view, and the web view only read, and show resume and attach commands for you to run.
-- `wtop send` hands your message to Claude Code, which sends it to the model as any prompt would. wtop itself sends
-  data nowhere and writes the message to no file or log.
+  command and the live view only read, and show resume and attach commands for you to run. The web view only reads
+  unless you start it with `wtop web --send`; then it can send to one session per confirmed click.
+- `wtop send` and the web view hand your message to Claude Code, which sends it to the model as any prompt would. wtop
+  itself sends data nowhere and writes the message to no file or log. It writes only the session id of each send, as
+  an empty file, to hold the 5-minute wait.
 - JSON output leaves out conversation text unless you pass `--full`. Titles, folder paths, and pull request links are
   included, and titles summarize the conversation.
 - `wtop show`, the live view's details, and the web view display conversation text, since that is their purpose.
-- The web view listens on `127.0.0.1` only, rejects other `Host` headers, serves only `GET` requests, and its content
+- The web view listens on `127.0.0.1` only, rejects other `Host` headers, serves only `GET` requests (unless started
+  with `--send`, whose checks are listed under [Sending from the web view](#sending-from-the-web-view)), and its content
   security policy blocks loading anything external. Other programs on your computer can still read it. It refuses
   requests a proxy forwarded, such as through `tailscale serve`, except as the next point allows.
 - With `--tailnet` (see [From your phone](#from-your-phone)), it also answers requests for your `*.ts.net` name that
   Tailscale Serve forwards from a login you allowed, and refuses all others, including Funnel. It trusts Tailscale's
   login header because Serve removes any copy a client sends. Programs on your computer can fake that header, so this
-  shields you from your tailnet, not from them; they can read the web view either way. It logs nothing about requests.
+  shields you from your tailnet, not from them; they can read the web view either way, and send through it when it was
+  started with `--send`. It logs nothing about requests; with `--send`, the page lists recent sends without their text.
 
 ## How it works
 
@@ -294,9 +331,9 @@ asked for, read again only when the file changes. Those file formats are undocum
 src/claude/    reads Claude Code's list and files
 src/core/      the session record, panels and their config, ordering, and live updates
 src/commands/  the wtop commands
-src/actions/   what `wtop send` runs; only that command may import it (`bun run lint:imports` checks)
+src/actions/   what `wtop send` runs; only that command and src/web/send.ts may import it (`lint:imports` checks)
 src/tui/       the live terminal view
-src/web/       the web view
+src/web/       the web view; with --send, guard.ts checks each request and send.ts acts
 ```
 
 ## Platforms

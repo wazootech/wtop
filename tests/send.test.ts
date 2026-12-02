@@ -3,6 +3,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { defaultShell, display, planSend, withoutMessage } from "@/actions/command.ts";
+import { createLedger } from "@/actions/ledger.ts";
 import { findClaude } from "@/actions/run.ts";
 import { copyNote } from "@/claude/background.ts";
 
@@ -57,6 +58,23 @@ test("runs claude only by its full path, and never a batch file", () => {
   expect(() => findClaude(() => null)).toThrow("not on your PATH");
 });
 
+test("the ledger holds a session it sent to for the cooldown, and refuses a second claim", async () => {
+  const dir = await mkdtemp(`${tmpdir()}/wtop-ledger-`);
+  try {
+    const ledger = createLedger(`${dir}/sent`);
+    expect(await ledger.wait(ID)).toBe(0);
+    await ledger.claim(ID);
+    expect(await ledger.wait(ID.toUpperCase())).toBeGreaterThan(4 * 60_000);
+    await expect(ledger.claim(ID)).rejects.toThrow("moments ago");
+    const later = createLedger(`${dir}/sent`, 5 * 60_000, () => Date.now() + 6 * 60_000);
+    expect(await later.wait(ID)).toBe(0);
+    await later.claim(ID); // an expired claim is replaced
+    await expect(ledger.wait("../escape")).rejects.toThrow("not a full session id");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 let tree = "";
 afterEach(async () => {
   if (tree) await rm(tree, { recursive: true, force: true });
@@ -80,12 +98,25 @@ test("the import check lets only send reach the actions", async () => {
   expect(ok.code).toBe(0);
 });
 
+test("the import check lets the web send module reach the actions, loaded only by the web command", async () => {
+  const ok = await lintTree({
+    "src/web/send.ts": 'import { run } from "@/actions/run.ts";\n',
+    "src/commands/web.ts": 'const m = await import("@/web/send.ts");\n',
+    "tests/a.test.ts": 'import { createSendActions } from "@/web/send.ts";\n',
+  });
+  expect(ok.code).toBe(0);
+});
+
 test("the import check fails when reading code imports an action", async () => {
   for (const [path, text] of [
     ["src/commands/ls.ts", 'import { run } from "@/actions/run.ts";\n'],
     ["src/core/feed.ts", 'const m = await import("@/actions/run.ts");\n'],
     ["src/commands/show.ts", 'import { send } from "./send.ts";\n'],
     ["src/web/server.ts", 'export { planSend } from "@/actions/command.ts";\n'],
+    ["src/web/server.ts", 'import { createSendActions } from "@/web/send.ts";\n'],
+    ["src/web/guard.ts", 'import { run } from "@/actions/run.ts";\n'],
+    ["src/commands/watch.ts", 'const m = await import("@/web/send.ts");\n'],
+    ["src/web/access.ts", 'import { x } from "./send.ts";\n'],
   ] as const) {
     const result = await lintTree({ [path]: text, "src/actions/run.ts": "" });
     expect(result.code).toBe(1);

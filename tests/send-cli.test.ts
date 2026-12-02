@@ -17,6 +17,7 @@ beforeEach(async () => {
   await rm(`${fake.dir}/projects`, { recursive: true, force: true });
   await rm(`${fake.dir}/calls.jsonl`, { force: true });
   await rm(`${fake.dir}/reply.txt`, { force: true });
+  await rm(`${fake.dir}/state`, { recursive: true, force: true });
   await setAgents(fake, []);
 });
 
@@ -56,6 +57,15 @@ test("refuses a session Claude Code reports as running", async () => {
   expect(result.code).toBe(1);
   expect(result.err).toContain("is running");
   expect(await calls(fake)).toEqual([]);
+});
+
+test("refuses a second send to a session it just woke, before Claude Code lists it as running", async () => {
+  await writeClosed(fake, ID(1), fake.work);
+  expect(wtop(fake, ["send", ID(1), "--yes", "first"]).code).toBe(0);
+  const again = wtop(fake, ["send", ID(1), "--yes", "second"]);
+  expect(again.code).toBe(1);
+  expect(again.err).toContain("moments ago");
+  expect((await calls(fake)).map((call) => call.args.at(-1))).toEqual(["first"]);
 });
 
 test("refuses an unknown or ambiguous session", async () => {

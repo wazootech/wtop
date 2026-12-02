@@ -7,7 +7,10 @@ import { line } from "./records.ts";
 
 const SOURCE = `
 import { appendFile } from "node:fs/promises";
-const dir = process.env.FAKE_CLAUDE_DIR ?? "";
+import { dirname } from "node:path";
+// Without FAKE_CLAUDE_DIR (the web tests spawn it from their own process), the folder that holds bin/claude.
+const self = process.platform === "win32" ? process.execPath : (process.argv[1] ?? "");
+const dir = process.env.FAKE_CLAUDE_DIR ?? dirname(dirname(self));
 const args = process.argv.slice(2);
 if (args[0] === "agents") {
   process.stdout.write(await Bun.file(dir + (args.includes("--all") ? "/all.json" : "/active.json")).text());
@@ -72,6 +75,7 @@ export function fakeEnv(fake: Fake): Record<string, string> {
   env.PATH = `${fake.dir}/bin${delimiter}${process.env.PATH ?? process.env.Path ?? ""}`;
   env.CLAUDE_CONFIG_DIR = fake.dir;
   env.FAKE_CLAUDE_DIR = fake.dir;
+  env.WTOP_STATE_DIR = `${fake.dir}/state`; // never the real ~/.local/state
   return env;
 }
 

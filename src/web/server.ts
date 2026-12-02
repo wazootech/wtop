@@ -1,6 +1,8 @@
-// The local web view: one page, plus a stream of session updates. It listens on this computer only and changes nothing.
+// The local web view: one page, plus a stream of session updates. It listens on this computer only. It changes nothing
+// unless started with `--send`, which passes in `actions`.
 import type { Feed } from "@/core/feed.ts";
 import { allowed, type Tailnet } from "@/web/access.ts";
+import { pageWithToken, refuseAction } from "@/web/guard.ts";
 
 const PING_MS = 5000; // keeps the stream open and notices pages that have gone away
 // The only files served besides the page, listed by name so a request can never choose a path.
@@ -13,6 +15,21 @@ const HEADERS = {
     "frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
 };
+
+/** What `wtop web --send` adds. Without it, the server answers GET requests only. */
+export interface WebActions {
+  /** The per-process token the page must send back. */
+  token: string;
+  /** Answers a POST that passed every check in guard.ts. */
+  post: (pathname: string, request: Request) => Promise<Response>;
+  /** The recent actions, for GET /api/actions. */
+  recent: () => Response;
+  /** Counts a POST the guard refused, so the page can say how many there were. */
+  blocked: () => void;
+}
+
+export const json = (value: unknown, status = 200) =>
+  new Response(JSON.stringify(value), { status, headers: { ...HEADERS, "content-type": "application/json" } });
 
 function stream(feed: Pick<Feed, "subscribe">): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
@@ -40,19 +57,28 @@ function stream(feed: Pick<Feed, "subscribe">): ReadableStream<Uint8Array> {
 }
 
 /** With `tailnet`, it also answers the people it allows through Tailscale Serve, which forwards to 127.0.0.1 too. */
-export function serve(feed: Pick<Feed, "subscribe">, port: number, tailnet?: Tailnet) {
+export function serve(feed: Pick<Feed, "subscribe">, port: number, tailnet?: Tailnet, actions?: WebActions) {
   return Bun.serve({
     hostname: "127.0.0.1",
     port,
-    fetch(request, server) {
+    async fetch(request, server) {
       if (!allowed(request, server.port ?? port, tailnet)) return new Response("Forbidden", { status: 403 });
+      const { pathname } = new URL(request.url);
+      if (actions && request.method === "POST") {
+        const refused = refuseAction(request, actions.token, tailnet);
+        if (refused) return (actions.blocked(), json({ error: refused }, 403));
+        return actions.post(pathname, request);
+      }
       if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
 
-      const { pathname } = new URL(request.url);
       if (pathname === "/") {
         const page = Bun.file(`${import.meta.dir}/index.html`);
-        return new Response(page, { headers: { ...HEADERS, "content-type": "text/html; charset=utf-8" } });
+        const html = { ...HEADERS, "content-type": "text/html; charset=utf-8" };
+        if (!actions) return new Response(page, { headers: html });
+        const { body, csp } = pageWithToken(await page.text(), actions.token);
+        return new Response(body, { headers: { ...html, "content-security-policy": csp } });
       }
+      if (actions && pathname === "/api/actions") return actions.recent();
       if (IMAGES.has(pathname)) {
         const image = Bun.file(`${import.meta.dir}/assets${pathname}`);
         return new Response(image, { headers: { ...HEADERS, "content-type": "image/svg+xml" } });

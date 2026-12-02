@@ -16,7 +16,11 @@ worktrees for all changes.
 - Follow Unix conventions: data on stdout, errors on stderr, meaningful exit codes, plain output when piped.
 - The JSON format in `docs/json.md` is a public contract.
 - Reading commands never change anything; only `send` (and later `open`) act, when asked, for one session. Action code
-  lives in `src/actions/`, and only `src/commands/send.ts` may import it. `lint:imports` enforces it.
+  lives in `src/actions/`, and only `src/commands/send.ts` and `src/web/send.ts` may import it. Only `src/cli.ts` may
+  import the send command, and only `src/commands/web.ts` may load `src/web/send.ts`. `lint:imports` enforces all three.
+- The web view is read-only unless started with `wtop web --send`. Every request that acts passes the checks in
+  `src/web/guard.ts` (POST, JSON, same Origin, the per-process token) after the Host and login checks in
+  `src/web/access.ts`. Never treat `Tailscale-User-Login` as proof against programs on this computer.
 - Run programs with an argument array, never through a shell. Never write a message someone sends to a file or log.
 - Conversation text stays out of JSON unless `--full` is passed.
 - Claude Code's files are untrusted and undocumented: narrow them from `unknown`, and treat every field as optional.
