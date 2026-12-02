@@ -2,11 +2,11 @@
 
 ## Repository
 
-`wazootech/wazootop`: the `wtop` command and its local web view. See `README.md`.
+`wazootech/wtop`: the `wtop` command and its local web view. See `README.md`.
 
 ## Parent workspace rules
 
-This repo lives in `repos/wazootop/` of the Wazoo multi-repo workspace. The workspace root's
+This repo lives in `repos/wtop/` of the Wazoo multi-repo workspace. The workspace root's
 [`AGENTS.md`](https://github.com/wazootech/workspace/blob/main/AGENTS.md) applies, including code-health standards and
 worktrees for all changes.
 
