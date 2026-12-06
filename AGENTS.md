@@ -33,6 +33,11 @@ worktrees for all changes.
 - Conversation text stays out of JSON unless `--full` is passed.
 - Claude Code's files are untrusted and undocumented: narrow them from `unknown`, and treat every field as optional.
 - Only `src/claude/` knows Claude Code's formats.
+- Claude Code is not open source. [anthropics/claude-code](https://github.com/anthropics/claude-code) is public but
+  holds no source code for the CLI (its license reserves all rights). It has the issue tracker, plugins, mod examples,
+  and [`CHANGELOG.md`](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md). Search the changelog to find
+  when a command, flag, or output wtop depends on changed (`claude agents --json`, `claude attach`, `claude stop`,
+  `--bg`, `--resume`), and cite the entry in the pull request.
 - No runtime dependencies. `jq` is the one optional exception, needed only for custom panels.
 - Import across folders with the `@/` alias for `src/`, never `../`. `lint:imports` enforces it.
 - Never commit real session data, including in tests and screenshots.
