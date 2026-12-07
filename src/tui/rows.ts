@@ -22,12 +22,13 @@ export interface Columns {
   folder: number;
 }
 
-export function fitColumns(total: number, folders: string[], custom: boolean): Columns {
+/** `comfortable` gives the headline a line of its own, so the title takes the room it had. */
+export function fitColumns(total: number, folders: string[], custom: boolean, comfortable = false): Columns {
   const state = custom ? 10 : 0;
   let folder = Math.min(FOLDER_MAX, Math.max(6, ...folders.map((f) => width(plain(f)))));
   let rest = total - INDENT - state - AGE - 1 - (folder + 2);
   if (rest < 12) [rest, folder] = [rest + folder + 2, 0];
-  if (rest < 40) return { total, state, title: Math.max(1, rest), headline: 0, folder };
+  if (rest < 40 || comfortable) return { total, state, title: Math.max(1, rest), headline: 0, folder };
   const title = Math.min(32, Math.floor(rest * 0.4));
   return { total, state, title, headline: rest - title - 2, folder };
 }
@@ -37,6 +38,14 @@ export interface Place {
   cursor: boolean;
   open: boolean;
   now: number;
+  /** Put the headline on a line of its own under the row. */
+  comfortable?: boolean;
+}
+
+/** The row, and in comfortable rows its headline on the next line, under the title. */
+function rowLines(place: Place, top: Line, headline: Line): Line[] {
+  if (!place.comfortable || place.open || !headline.length) return [top];
+  return [top, fit([{ text: " ".repeat(INDENT) }, ...headline], place.columns.total)];
 }
 
 function row(place: Place, title: string, state: Span[], line: Line, folder: string, since: string): Line {
@@ -76,15 +85,9 @@ const links = (prs: Session["prs"]): Line =>
 export function sessionLines(session: Session, group: Group, place: Place): Line[] {
   const word = group.mark ? [] : [{ text: `${session.status} `, tone: "muted" as const }];
   const total = place.columns.total;
-  const top = row(
-    place,
-    session.title || session.name,
-    word,
-    headline(session),
-    session.folder,
-    rowAge(session, place.now),
-  );
-  if (!place.open) return [top];
+  const said = headline(session);
+  const top = row(place, session.title || session.name, word, said, session.folder, rowAge(session, place.now));
+  if (!place.open) return rowLines(place, top, said);
   const text = blocks(session).flatMap((b) => labeled(b.label, b.text, total, b.tone));
   const more = under([safe(facts(session, group.name, place.now), "muted")], total);
   const attach = session.attach ? labeled("Open", session.attach, total) : [];
@@ -93,15 +96,9 @@ export function sessionLines(session: Session, group: Group, place: Place): Line
 
 export function closedLines(session: ClosedSession, place: Place): Line[] {
   const line: Line = [{ text: "Resume: ", tone: "muted" }, safe(session.resume)];
-  const top = row(
-    place,
-    session.title || "Untitled session",
-    [{ text: "◌ closed", tone: "muted" }],
-    line,
-    session.folder,
-    rowAge(session, place.now),
-  );
-  if (!place.open) return [top];
+  const mark: Line = [{ text: "◌ closed", tone: "muted" }];
+  const top = row(place, session.title || "Untitled session", mark, line, session.folder, rowAge(session, place.now));
+  if (!place.open) return rowLines(place, top, line);
   const where = session.resumeIn ? `run from ${session.cwd}` : "run it from the session's folder";
   const total = place.columns.total;
   const commands = session.resumeIn

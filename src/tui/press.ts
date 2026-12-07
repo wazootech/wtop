@@ -1,5 +1,6 @@
 // How each key changes what the live view shows. No input or output happens here.
 import { groups } from "./groups.ts";
+import { searchKey } from "./search.ts";
 import { cursorIndex, recursor, type State, selectedKey, stops } from "./state.ts";
 
 export type Action = "quit" | "refresh" | "open" | "confirm" | "cancel";
@@ -37,7 +38,9 @@ function close(state: State): State {
 /** `0` shows every panel; another digit shows the panel in that position. */
 function filterTo(state: State, digit: number): State {
   if (digit > (state.layout?.panels.length ?? 0)) return state;
-  const next: State = { ...state, filter: digit || undefined, top: 0 };
+  // `0` shows everything: every panel, and no search or folder filter.
+  const filters = digit ? state.filters : { query: "" };
+  const next: State = { ...state, filter: digit || undefined, filters, top: 0 };
   return recursor(state, next);
 }
 
@@ -55,6 +58,8 @@ function navigate(state: State, key: string, page: number): State {
 /** `page` is how many lines the board shows at once. */
 export function press(state: State, key: string, page: number): { state: State; action?: Action } {
   if (state.confirm) return { state: { ...state, confirm: undefined }, action: key === "y" ? "confirm" : "cancel" };
+  const searched = searchKey(state, key);
+  if (searched) return { state: searched };
   if (key === "q") return { state, action: "quit" };
   if (key === "r") return { state, action: "refresh" };
   if (key === "o" && !state.help) return { state, action: "open" };

@@ -2,6 +2,7 @@
 import type { ClosedSession } from "@/core/closed.ts";
 import { defaultLayout, type Layout } from "@/core/layout.ts";
 import { compareSessions, type Session } from "@/core/session.ts";
+import type { Filters } from "./filters.ts";
 import { groups } from "./groups.ts";
 
 export interface State {
@@ -19,6 +20,14 @@ export interface State {
   /** The one panel being shown, counted from 1. */
   filter?: number;
   help: boolean;
+  /** The search and folder filter. */
+  filters: Filters;
+  /** True while the search field takes the keys. */
+  searching: boolean;
+  /** The highlighted entry of the open folder list, counted from 0 for "All folders". Undefined when it is shut. */
+  picking?: number;
+  /** Comfortable puts each row's headline on a line of its own. */
+  density: "compact" | "comfortable";
   /** First line of the board shown. */
   top: number;
   /** Why the latest update failed. The sessions from before are kept. */
@@ -36,6 +45,9 @@ export const initialState = (): State => ({
   open: [],
   groups: {},
   help: false,
+  filters: { query: "" },
+  searching: false,
+  density: "compact",
   top: 0,
 });
 

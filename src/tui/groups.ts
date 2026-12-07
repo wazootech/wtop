@@ -2,6 +2,7 @@
 import type { ClosedSession } from "@/core/closed.ts";
 import type { Panel } from "@/core/layout.ts";
 import type { Session, Status } from "@/core/session.ts";
+import { closedMatches, sessionMatches } from "./filters.ts";
 import type { Tone } from "./lines.ts";
 import type { State } from "./state.ts";
 
@@ -72,13 +73,14 @@ export function groups(state: State): Group[] {
   const panels = (state.layout?.panels ?? []).map((panel, index): Group => {
     const look = panelLook(panel);
     const id = panel.status ?? `p${index + 1}`;
-    const sessions = panel.keys.flatMap((key) => byKey.get(key) ?? []);
+    const sessions = panel.keys.flatMap((key) => byKey.get(key) ?? []).filter((s) => sessionMatches(s, state.filters));
     return { ...look, id, number: index + 1, sessions, closed: [], open: state.groups[id] ?? look.open };
   });
   if (state.filter) return panels.filter((group) => group.number === state.filter).map((g) => ({ ...g, open: true }));
   const closed = LOOKS.closed;
   const open = state.groups.closed ?? closed.open;
-  return [...panels, { ...closed, id: "closed", sessions: [], closed: state.closed, open }];
+  const shown = state.closed.filter((session) => closedMatches(session, state.filters));
+  return [...panels, { ...closed, id: "closed", sessions: [], closed: shown, open }];
 }
 
 /** How many rows a group has. */
