@@ -1,20 +1,26 @@
 // What the live view is showing, and how keys and new data change it. No input or output happens here.
-import { defaultLayout, type Layout, type Panel } from "@/core/layout.ts";
+import type { ClosedSession } from "@/core/closed.ts";
+import { defaultLayout, type Layout } from "@/core/layout.ts";
 import { compareSessions, type Session } from "@/core/session.ts";
+import { groups } from "./groups.ts";
 
 export interface State {
   sessions: Session[];
+  /** Sessions closed in the last 30 days, newest first. */
+  closed: ClosedSession[];
   layout?: Layout;
   loaded: boolean;
-  /** Key of the selected session, so the selection follows it when rows reorder. */
-  selected?: string;
+  /** The heading or row the keys are on: `g:<group id>` or `s:<session key>`. It follows the row when rows reorder. */
+  cursor?: string;
+  /** Keys of the sessions whose rows are open. */
+  open: string[];
+  /** Groups opened or closed by hand, by group id. The rest keep their default. */
+  groups: Record<string, boolean>;
   /** The one panel being shown, counted from 1. */
   filter?: number;
-  view: "list" | "detail" | "help";
-  /** First list line shown. */
+  help: boolean;
+  /** First line of the board shown. */
   top: number;
-  /** First detail line shown. */
-  scroll: number;
   /** Why the latest update failed. The sessions from before are kept. */
   error?: string;
   notice?: string;
@@ -23,92 +29,55 @@ export interface State {
   updatedAt?: number;
 }
 
-export type Action = "quit" | "refresh" | "suspend" | "open" | "confirm" | "cancel";
+export const initialState = (): State => ({
+  sessions: [],
+  closed: [],
+  loaded: false,
+  open: [],
+  groups: {},
+  help: false,
+  top: 0,
+});
 
-export const initialState = (): State => ({ sessions: [], loaded: false, view: "list", top: 0, scroll: 0 });
-
-export interface Section {
-  panel: Panel;
-  /** The panel's position, counted from 1. */
-  number: number;
-  sessions: Session[];
-  /** False for a collapsed custom panel that has not been chosen. */
-  open: boolean;
+/** The headings and rows the keys move between, in order. */
+export function stops(state: State): string[] {
+  return groups(state).flatMap((group) => {
+    if (!group.open) return [`g:${group.id}`];
+    const rows = [...group.sessions, ...group.closed].map((session) => `s:${session.key}`);
+    return [`g:${group.id}`, ...rows];
+  });
 }
 
-export function sections(state: State): Section[] {
-  const byKey = new Map(state.sessions.map((session) => [session.key, session]));
-  const all = (state.layout?.panels ?? []).map((panel, index) => ({
-    panel,
-    number: index + 1,
-    sessions: panel.keys.flatMap((key) => byKey.get(key) ?? []),
-    open: !state.layout?.custom || !panel.collapsed || state.filter === index + 1,
-  }));
-  return state.filter ? all.filter((section) => section.number === state.filter) : all;
+/** Where the cursor is, counted in stops. A cursor on nothing that is shown counts as the first stop. */
+export const cursorIndex = (state: State) => Math.max(0, stops(state).indexOf(state.cursor ?? ""));
+
+/** The session key under the cursor, if the cursor is on a row. */
+export const selectedKey = (state: State) => {
+  const at = stops(state)[cursorIndex(state)];
+  return at?.startsWith("s:") ? at.slice(2) : undefined;
+};
+
+/** Keeps the cursor on the same row. If it is gone, puts it on whatever took its place. */
+export function recursor(before: State, after: State): State {
+  const all = stops(after);
+  if (after.cursor && all.includes(after.cursor)) return after;
+  // Before anything was chosen, start on the first row, so Enter opens a session straight away.
+  if (!before.cursor) return { ...after, cursor: all.find((stop) => stop.startsWith("s:")) ?? all[0] };
+  return { ...after, cursor: all[Math.min(cursorIndex(before), all.length - 1)] };
 }
 
-/** The sessions that have a row, in the order of the rows. */
-export const visible = (state: State) => sections(state).flatMap((section) => (section.open ? section.sessions : []));
-
-export const selectedIndex = (state: State) =>
-  Math.max(
-    0,
-    visible(state).findIndex((session) => session.key === state.selected),
-  );
-
-/** Keeps the selection on the same session. If it is gone, selects whatever took its place. */
-function reselect(before: State, after: State): State {
-  const rows = visible(after);
-  if (rows.some((session) => session.key === after.selected)) return after;
-  const selected = rows[Math.min(selectedIndex(before), rows.length - 1)]?.key;
-  return { ...after, selected, view: after.view === "detail" ? "list" : after.view };
-}
-
-export function withSessions(state: State, sessions: Session[], now: number, layout?: Layout): State {
-  const sorted = [...sessions].sort(compareSessions);
-  const next = { ...state, sessions: sorted, layout: layout ?? defaultLayout(sorted), loaded: true };
+export function withSessions(state: State, update: Update, now: number): State {
+  const sessions = [...update.sessions].sort(compareSessions);
+  const layout = update.layout ?? defaultLayout(sessions);
   // A panel chosen by number may be gone after the config changes.
-  const filter = state.filter && state.filter <= next.layout.panels.length ? state.filter : undefined;
-  return reselect(state, { ...next, filter, error: undefined, updatedAt: now });
+  const filter = state.filter && state.filter <= layout.panels.length ? state.filter : undefined;
+  const closed = update.closed ?? state.closed;
+  const next = { ...state, sessions, closed, layout, loaded: true, filter, error: undefined, updatedAt: now };
+  return recursor(state, next);
 }
 
-const STEPS: Record<string, -1 | 1> = { up: -1, k: -1, down: 1, j: 1 };
-const PAGES: Record<string, -1 | 1> = { pageup: -1, pagedown: 1 };
-
-function move(state: State, by: number): State {
-  if (state.view === "help") return state;
-  if (state.view === "detail") return { ...state, scroll: Math.max(0, state.scroll + by) };
-  const rows = visible(state);
-  const index = Math.max(0, Math.min(selectedIndex(state) + by, rows.length - 1));
-  return { ...state, selected: rows[index]?.key };
-}
-
-/** `0` shows every panel; another digit shows the panel in that position. */
-function filterTo(state: State, digit: number): State {
-  if (digit > (state.layout?.panels.length ?? 0)) return state;
-  const next: State = { ...state, filter: digit || undefined, view: "list", top: 0 };
-  return reselect(next, next);
-}
-
-function navigate(state: State, key: string, page: number): State {
-  if (key === "?") return { ...state, view: state.view === "help" ? "list" : "help" };
-  if (key === "escape") return { ...state, view: "list" };
-  if (key === "enter") {
-    const opens = state.view === "list" && visible(state).length > 0;
-    return opens ? { ...state, view: "detail", scroll: 0 } : state;
-  }
-  if (/^[0-9]$/.test(key)) return filterTo(state, Number(key));
-  const step = STEPS[key] ?? (PAGES[key] ?? 0) * page;
-  return step ? move(state, step) : state;
-}
-
-/** `page` is how many rows the view shows at once. */
-export function press(state: State, key: string, page: number): { state: State; action?: Action } {
-  if (key === "ctrl-c") return { state, action: "quit" };
-  if (state.confirm) return { state: { ...state, confirm: undefined }, action: key === "y" ? "confirm" : "cancel" };
-  if (key === "q") return { state, action: "quit" };
-  if (key === "ctrl-z") return { state, action: "suspend" };
-  if (key === "r") return { state, action: "refresh" };
-  if (key === "o" && state.view !== "help") return { state, action: "open" };
-  return { state: navigate(state, key, page) };
+export interface Update {
+  sessions: Session[];
+  layout?: Layout;
+  closed?: ClosedSession[];
 }

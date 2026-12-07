@@ -1,10 +1,10 @@
 // Bare `wtop`: the live view in a terminal, otherwise one listing.
+import type { CollectClosed } from "@/core/closed.ts";
 import { defaultClaudeDir } from "@/core/collect.ts";
 import { createFeed } from "@/core/feed.ts";
 import { textLines } from "@/output/listing.ts";
 import { runView } from "@/tui/app.ts";
 import type { Opener } from "@/tui/open.ts";
-import { openScreen } from "@/tui/terminal.ts";
 import { type Environment, machine } from "./environment.ts";
 import { snapshot } from "./ls.ts";
 import { FILTER_OPTIONS, filterBy, parse, print, rejectExtra, terminalStyle, UsageError } from "./options.ts";
@@ -21,8 +21,12 @@ export async function top(args: string[], environment: Environment = machine, op
     const sessions = await snapshot(collect, matches);
     return print(textLines({ sessions, layout: await arrange(sessions) }, terminalStyle()));
   }
-  const feed = createFeed(defaultClaudeDir(), collect, arrange);
-  const signal = await runView({ feed, screen: openScreen(), matches, color: !process.env.NO_COLOR, opener });
-  // The terminal is restored by now, so let the signal end the process as it normally would.
-  if (signal) process.kill(process.pid, signal);
+  // Closed sessions have no status, so --status leaves them out. --folder applies, as in `wtop ls --closed`.
+  const collectClosed = environment.closedCollector();
+  const closed: CollectClosed | undefined = values.status
+    ? undefined
+    : async (owners, since) =>
+        (await collectClosed(owners, since)).filter((s) => !values.folder || s.folder === values.folder);
+  const feed = createFeed(defaultClaudeDir(), collect, arrange, closed);
+  await runView({ feed, matches, color: !process.env.NO_COLOR, opener });
 }

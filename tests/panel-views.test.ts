@@ -4,9 +4,10 @@ import { UsageError } from "@/commands/options.ts";
 import { createFeed, type Update } from "@/core/feed.ts";
 import { customLayout, defaultLayout } from "@/core/layout.ts";
 import { textLines } from "@/output/listing.ts";
-import { width } from "@/output/width.ts";
-import { render } from "@/tui/frame.ts";
-import { initialState, press, type State, visible, withSessions } from "@/tui/state.ts";
+import { lineText, lineWidth } from "@/tui/lines.ts";
+import { press } from "@/tui/press.ts";
+import { screen } from "@/tui/screen.ts";
+import { initialState, selectedKey, type State, stops, withSessions } from "@/tui/state.ts";
 import { session } from "./records.ts";
 
 const sessions = [
@@ -19,47 +20,50 @@ const specs = [
   { name: "Later", where: "-", collapsed: true },
 ];
 const layout = customLayout(specs, [["bbbb"], ["cccc"]], sessions);
-const style = { tty: true, color: false, width: 80, now: 1000 };
 const size = { columns: 80, rows: 12 };
-const loaded = () => withSessions(initialState(), sessions, 1, layout);
+const style = { tty: true, color: false, width: 80, now: 1000 };
+const loaded = () => withSessions(initialState(), { sessions, layout }, 1);
 const keys = (state: State, ...names: string[]) =>
   names.reduce((current, name) => press(current, name, 5).state, state);
-const titles = (state: State) => visible(state).map((s) => s.title);
+const text = (state: State) => screen(state, size, 1000).lines.map(lineText);
+const rows = (state: State) => stops(state).filter((stop) => stop.startsWith("s:"));
 
-test("shows headings, hides collapsed rows, and moves across panels", () => {
-  const lines = render(loaded(), size, style).lines;
-  expect(lines[2]).toBe("[1] Mine (1)");
-  expect(lines[4]).toBe("[2] Later (1)   hidden, press 2");
-  expect(lines[5]).toBe("[3] Everything else (1)");
+test("shows headings, hides collapsed rows, shows each row's status, and moves across panels", () => {
+  const lines = text(loaded());
+  expect(lines[1]).toBe("  ▾ [1] Mine (1)");
+  expect(lines[2]).toStartWith("›   ▸ recent    Bravo");
+  expect(lines[3]).toBe("  ▸ [2] Later (1)");
+  expect(lines[4]).toBe("  ▾ [3] Everything else (1)");
   expect(lines.at(-1)).toContain("1-9 panel");
-  expect(titles(loaded())).toEqual(["Bravo", "Alpha"]);
-  expect(keys(loaded(), "j").selected).toBe("aaaa");
+  expect(rows(loaded())).toEqual(["s:bbbb", "s:aaaa"]);
+  expect(selectedKey(keys(loaded(), "j", "j", "j"))).toBe("aaaa");
 });
 
 test("shows one panel by number, including a collapsed one", () => {
   const later = keys(loaded(), "2");
-  expect(titles(later)).toEqual(["Charlie"]);
-  expect(render(later, size, style).lines[0]).toContain("showing Later");
+  expect(rows(later)).toEqual(["s:cccc"]);
+  expect(text(later)[0]).toContain("showing Later");
   expect(keys(later, "9")).toEqual(later);
-  expect(titles(keys(later, "0"))).toEqual(["Bravo", "Alpha"]);
+  expect(rows(keys(later, "0"))).toEqual(["s:bbbb", "s:aaaa"]);
   // The panel can disappear when the config changes.
-  expect(withSessions(keys(loaded(), "3"), sessions, 2, defaultLayout([])).filter).toBe(3);
+  const again = (state: State, next: typeof layout) => withSessions(state, { sessions, layout: next }, 2);
+  expect(again(keys(loaded(), "3"), defaultLayout([])).filter).toBe(3);
   const fewer = customLayout(specs.slice(0, 1), [["aaaa", "bbbb", "cccc"]], sessions);
-  expect(withSessions(keys(loaded(), "3"), sessions, 2, fewer).filter).toBeUndefined();
+  expect(again(keys(loaded(), "3"), fewer).filter).toBeUndefined();
 });
 
 test("keeps custom panels inside the terminal, whatever their names", () => {
-  const hostile = "\u001b[2J‮界界界界界界界界界界界界界界界界界界界界界界界界";
+  const hostile = "[2J‮界界界界界界界界界界界界界界界界界界界界界界界界";
   const odd = customLayout([{ name: hostile, where: "-" }], [["aaaa"]], sessions);
   for (const columns of [25, 40, 80]) {
-    for (const rows of [5, 6, 20]) {
-      for (const key of ["j", "1", "?"]) {
-        const state = keys(withSessions(initialState(), sessions, 1, odd), key);
-        const frame = render(state, { columns, rows }, style);
-        expect(frame.lines.length).toBeLessThanOrEqual(rows);
-        for (const line of frame.lines) {
-          expect(width(line)).toBeLessThanOrEqual(columns);
-          expect(line).not.toMatch(/[\p{Cc}\p{Bidi_Control}]/u);
+    for (const height of [5, 6, 20]) {
+      for (const key of ["j", "1", "?", "enter"]) {
+        const state = keys(withSessions(initialState(), { sessions, layout: odd }, 1), key);
+        const drawn = screen(state, { columns, rows: height }, 1000);
+        expect(drawn.lines.length).toBeLessThanOrEqual(height);
+        for (const line of drawn.lines) {
+          expect(lineWidth(line)).toBeLessThanOrEqual(columns);
+          expect(lineText(line)).not.toMatch(/[\p{Cc}\p{Bidi_Control}]/u);
         }
       }
     }

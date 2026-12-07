@@ -132,22 +132,29 @@ mistake. Color is used only in a terminal, and never when `NO_COLOR` is set.
 
 ## Live view
 
-Bare `wtop` shows your sessions in the terminal and keeps them current. `--status` and `--folder` narrow it.
+Bare `wtop` shows your sessions in the terminal and keeps them current, grouped the way the web view groups them: ◆ Needs
+you, ◐ Working, ● Recent, ○ Parked, ✓ Done, and ◌ Closed (sessions closed in the last 30 days, with the command that
+resumes them). Each row shows the title, what it is waiting on or doing, the folder, and the age. Opening a row shows its
+text, facts, and pull requests in place. `--status` and `--folder` narrow it; `--status` leaves out Closed.
 
 | Key                          | Action                                                                                            |
 | ---------------------------- | ------------------------------------------------------------------------------------------------- |
 | `q`, Ctrl-C                  | Quit                                                                                              |
-| `j`, `k`, arrows, PgUp, PgDn | Move or scroll. The selection stays on its session when rows reorder.                             |
-| Enter                        | Details of the selected session, including conversation text                                      |
-| Esc                          | Back to the list                                                                                  |
+| `j`, `k`, arrows, PgUp, PgDn | Move between headings and rows. The cursor stays on its session when rows reorder.                |
+| Enter, Space                 | Open or close the heading or row under the cursor. An open row includes conversation text         |
+| `l`, right                   | Open                                                                                              |
+| `h`, left, Esc               | Close the row; on a closed row or heading, close its group                                        |
 | `1` to `9`, `0`              | Show one panel by its position, or all. Without a config, `1` to `5` are the statuses below       |
 | `r`                          | Refresh now                                                                                       |
 | `o`                          | Open the selected session in a new terminal, after asking (see [Open a session](#open-a-session)) |
+| Ctrl-Z                       | Suspend                                                                                           |
 | `?`                          | Help                                                                                              |
 
 Without a terminal (a pipe, or `TERM=dumb`), it prints the sessions once, as `wtop ls` does, and exits. With
-`NO_COLOR` there is no color or bold, and `>` marks the selection. Narrow terminals drop the ID column, then the folder.
-A `SIGTERM` or `SIGHUP` restores the terminal and then ends the process as usual.
+`NO_COLOR` there is no color; `›` marks the cursor either way. Narrow terminals drop what a row is waiting on or doing,
+then the folder. A `SIGTERM` or `SIGHUP` restores the terminal and then ends the process.
+
+The terminal handling and drawing come from [`tui`](https://github.com/vercel-labs/tui), wtop's one runtime dependency.
 
 ## Custom panels
 
@@ -343,7 +350,7 @@ installed, and your system fonts otherwise.
   each open of a closed session, as an empty file, to hold the 5-minute wait.
 - JSON output leaves out conversation text unless you pass `--full`. Titles, folder paths, and pull request links are
   included, and titles summarize the conversation.
-- `wtop show`, the live view's details, and the web view display conversation text, since that is their purpose.
+- `wtop show`, the live view's open rows, and the web view display conversation text, since that is their purpose.
 - The web view listens on `127.0.0.1` only, rejects other `Host` headers, serves only `GET` requests (unless started
   with `--send`, whose checks are listed under [Sending from the web view](#sending-from-the-web-view)), and its content
   security policy blocks loading anything external. Other programs on your computer can still read it. It refuses

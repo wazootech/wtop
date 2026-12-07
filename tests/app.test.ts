@@ -5,47 +5,33 @@ import type { Listener, Update } from "@/core/feed.ts";
 import { defaultLayout } from "@/core/layout.ts";
 import type { Session } from "@/core/session.ts";
 import { runView } from "@/tui/app.ts";
+import { testTerminal } from "@/tui/draw.ts";
 import type { Opener } from "@/tui/open.ts";
-import type { Screen } from "@/tui/terminal.ts";
 import { session } from "./records.ts";
 
-function fakeScreen() {
-  const events = { frames: [] as string[], closed: 0, suspended: 0 };
-  let input: (chunk: string) => void = () => {};
-  let signalled: (signal: NodeJS.Signals) => void = () => {};
-  const screen: Screen = {
-    size: () => ({ columns: 80, rows: 12 }),
-    draw: (lines) => events.frames.push(lines.join("\n")),
-    onInput: (listener) => (input = listener),
-    onResize: () => {},
-    onSignal: (listener) => (signalled = listener),
-    suspend: () => events.suspended++,
-    close: () => events.closed++,
-  };
-  return {
-    screen,
-    events,
-    type: (text: string) => input(text),
-    signal: (s: NodeJS.Signals) => signalled(s),
-    last: () => events.frames.at(-1) ?? "",
-  };
-}
-
+/** Runs the view on a screen of its own, driven by the real `tui` loop with no terminal behind it. */
 function start(matches: (s: Session) => boolean = () => true, opener?: Opener) {
   let listener: Listener = () => {};
   const feed = { subscribed: 0, refreshed: 0 };
-  const terminal = fakeScreen();
+  let terminal: ReturnType<typeof testTerminal> | undefined;
   const done = runView({
-    screen: terminal.screen,
     color: false,
     matches,
     opener,
+    start: (ui) => ((terminal = testTerminal(ui, 80, 12)), terminal.running),
     feed: {
       subscribe: (next: Listener) => ((listener = next), feed.subscribed++, () => feed.subscribed--),
       refresh: () => void feed.refreshed++,
     },
   });
-  return { ...terminal, feed, done, send: (update: Update) => listener(update) };
+  const screen = () => terminal!.screen().join("\n");
+  return {
+    feed,
+    done,
+    screen,
+    press: (key: string) => terminal!.press(key),
+    send: (update: Update) => listener(update),
+  };
 }
 
 const sessions = [
@@ -53,39 +39,45 @@ const sessions = [
   session({ key: "bbbb", title: "Second" }),
 ];
 
-test("draws updates, answers keys, and restores everything on quit", async () => {
+test("draws updates, answers keys, and stops listening on quit", async () => {
   const view = start();
-  expect(view.last()).toContain("loading");
+  expect(view.screen()).toContain("loading");
   view.send({ sessions });
-  expect(view.last()).toContain("First");
-  expect(view.last()).not.toContain("approve it");
-  view.type("\r");
-  expect(view.last()).toContain("Waiting on: approve it");
-  view.type("\u001b");
-  view.type("r");
+  expect(view.screen()).toContain("First");
+  expect(view.screen()).toContain("Waiting on: approve it");
+  view.press("enter");
+  expect(view.screen()).toMatch(/Waiting on {8}approve it/);
+  view.press("escape");
+  view.press("r");
   expect(view.feed.refreshed).toBe(1);
-  view.type("\u001a");
-  expect(view.events.suspended).toBe(1);
-  view.type("q");
+  view.press("q");
   expect(await view.done).toBeUndefined();
-  expect(view.events.closed).toBe(1);
   expect(view.feed.subscribed).toBe(0);
 });
 
-test("applies the command's filter", async () => {
+test("applies the command's filter, and Ctrl-C quits", async () => {
   const view = start((s) => s.key === "bbbb");
   view.send({ sessions });
-  expect(view.last()).toContain("1 session:");
-  expect(view.last()).not.toContain("First");
-  view.type("\u0003");
+  expect(view.screen()).toContain("1 session ·");
+  expect(view.screen()).not.toContain("First");
+  view.press("ctrl+c");
+  await view.done;
+  expect(view.feed.subscribed).toBe(0);
+});
+
+test("lists closed sessions in their own group", async () => {
+  const view = start();
+  const closed = [{ key: "cccc", title: "Old work", folder: "x", cwd: "/x", prs: [], resume: "claude --resume cccc" }];
+  view.send({ sessions, closed });
+  expect(view.screen()).toContain("◌ Closed (1)");
+  view.press("q");
   await view.done;
 });
 
-test("fails if the first update does, after restoring the terminal", async () => {
+test("fails if the first update does, and stops listening", async () => {
   const view = start();
   view.send({ error: "claude is not on your PATH" });
   await expect(view.done).rejects.toThrow("not on your PATH");
-  expect(view.events.closed).toBe(1);
   expect(view.feed.subscribed).toBe(0);
 });
 
@@ -94,26 +86,17 @@ test("keeps the last sessions when a later update fails, and shows warnings on s
   const view = start();
   view.send({ sessions });
   view.send({ error: "temporary" });
-  expect(view.last()).toContain("First");
-  expect(view.last()).toContain("not updating: temporary");
+  expect(view.screen()).toContain("First");
+  expect(view.screen()).toContain("not updating: temporary");
   view.send({ sessions });
   report("wtop: cannot read a file");
-  expect(view.last()).toContain("cannot read a file");
+  expect(view.screen()).toContain("cannot read a file");
   expect(errors).not.toHaveBeenCalled();
-  view.type("q");
+  view.press("q");
   await view.done;
   report("after");
   expect(errors).toHaveBeenCalledWith("after");
   errors.mockRestore();
-});
-
-test("passes on the signal that ended it, except an interrupt", async () => {
-  const stopped = start();
-  stopped.signal("SIGTERM");
-  expect(await stopped.done).toBe("SIGTERM");
-  const interrupted = start();
-  interrupted.signal("SIGINT");
-  expect(await interrupted.done).toBeUndefined();
 });
 
 test("prints once, in listing order, without a terminal", async () => {
@@ -146,24 +129,23 @@ test("o shows the exact command in full, and opens the selected session only aft
   };
   const view = start(() => true, opener);
   view.send({ sessions });
-  view.type("o");
+  view.press("o");
   await settle();
-  const asking = view.last().split("\n");
-  expect(asking.length).toBe(12);
+  const asking = view.screen().split("\n");
   expect(asking.slice(-3).join(" ")).toContain(`Open in a new terminal? ${command.split(" ").slice(0, -1).join(" ")}`);
   expect(asking.slice(-3).join("")).toContain("0123456789".repeat(6));
-  view.type("n");
+  view.press("n");
   await settle();
-  expect(view.last()).toContain("not opened");
+  expect(view.screen()).toContain("not opened");
   expect(opened).toBe(0);
-  view.type("jo");
+  for (const key of ["j", "j", "j", "o"]) view.press(key); // past the Working and Recent headings to Second
   await settle();
-  view.type("y");
+  view.press("y");
   await settle();
   expect(opened).toBe(1);
-  expect(view.last()).toContain("opened in Fake Terminal");
+  expect(view.screen()).toContain("opened in Fake Terminal");
   expect(asked).toEqual(["aaaa", "bbbb"]);
-  view.type("q");
+  view.press("q");
   await view.done;
 });
 
@@ -175,17 +157,40 @@ test("o says why a session cannot be opened, and does nothing without an opener"
   };
   const view = start(() => true, opener);
   view.send({ sessions });
-  view.type("o");
+  view.press("o");
   await settle();
-  expect(view.last()).toContain("not opened: session aaaa is already running");
-  view.type("y"); // Nothing is waiting for an answer, so y does nothing.
-  view.type("q");
+  expect(view.screen()).toContain("not opened: session aaaa is already running");
+  view.press("y"); // Nothing is waiting for an answer, so y does nothing.
+  view.press("q");
   await view.done;
   const bare = start();
   bare.send({ sessions });
-  bare.type("o");
+  bare.press("o");
   await settle();
-  expect(bare.last()).toContain("cannot open sessions");
-  bare.type("q");
+  expect(bare.screen()).toContain("cannot open sessions");
+  bare.press("q");
   await bare.done;
+});
+
+test("draws statuses in the web view's colors, and pull requests as links", () => {
+  let terminal: ReturnType<typeof testTerminal> | undefined;
+  const pr = { url: "https://example.com/pull/1", label: "#1 demo" };
+  void runView({
+    color: true,
+    matches: () => true,
+    start: (ui) => ((terminal = testTerminal(ui, 80, 12)), terminal.running),
+    feed: {
+      subscribe: (next: Listener) => (next({ sessions: [{ ...sessions[0]!, prs: [pr] }] }), () => {}),
+      refresh: () => {},
+    },
+  });
+  terminal!.press("enter");
+  const lines = terminal!.screen();
+  const at = (text: string) => {
+    const y = lines.findIndex((line) => line.includes(text));
+    return terminal!.cell(lines[y]!.indexOf(text), y);
+  };
+  expect(at("◆").fg).toBe("#ff8c00");
+  expect(at("#1 demo").link).toBe(pr.url);
+  terminal!.press("q");
 });

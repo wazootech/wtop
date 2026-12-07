@@ -9,6 +9,7 @@
  *   cannot. Those two may load them only with import(), so no other command loads action code. The live view opens a
  *   session through an interface that src/cli.ts hands it.
  * - In src/, an import() or require() whose module is computed, since it cannot be checked.
+ * - In src/, the `tui` package anywhere but src/tui/draw.ts, so a change to its API touches one file.
  *
  * It reads `import`, `export ... from`, `import()`, and `require()` with any quotes, in .ts, .tsx, .mts, .cts, .js, .jsx,
  * .mjs, and .cjs files, and compares paths without regard to case, as Windows and macOS find files.
@@ -29,6 +30,7 @@ const SEND = "src/commands/send.ts";
 const WEB_SEND = "src/web/send.ts";
 const OPEN = "src/commands/open.ts";
 const LAUNCH = "src/actions/launch/";
+const TUI = "src/tui/draw.ts";
 
 /** Where an import inside src/ points, as a lower-case path from the repository root, or undefined for packages. */
 function target(file: string, specifier: string): string | undefined {
@@ -62,6 +64,8 @@ function check(file: string, text: string): void {
     const specifier = match[3] ?? match[4] ?? "";
     if (specifier.startsWith("../")) fail(`${at(match.index)}: relative import: ${match[0]}`);
     if (!own.startsWith("src/")) continue; // Tests may import anything.
+    if ((specifier === "tui" || specifier.startsWith("tui/")) && own !== TUI)
+      fail(`${at(match.index)}: only ${TUI} may import tui`);
     const to = target(own, specifier);
     if (!to) continue;
     if (!allowed(own, to)) fail(`${at(match.index)}: reading code must not import ${to}`);
@@ -85,5 +89,7 @@ if (violations > 0) {
   );
   process.exitCode = 1;
 } else {
-  console.log("OK: no relative ../ imports, only send, open, and web send reach src/actions/, only open the launcher");
+  console.log(
+    "OK: no relative ../ imports, only send, open, and web send reach src/actions/, only open the launcher, only draw.ts tui",
+  );
 }
