@@ -154,6 +154,11 @@ Without a terminal (a pipe, or `TERM=dumb`), it prints the sessions once, as `wt
 `NO_COLOR` there is no color; `›` marks the cursor either way. Narrow terminals drop what a row is waiting on or doing,
 then the folder. A `SIGTERM` or `SIGHUP` restores the terminal and then ends the process.
 
+When a session starts needing you, or asks for something new, the live view rings the terminal bell, as the web view
+notifies. Sessions already waiting when it starts stay quiet. In terminals known to show a plain OSC 9 as a desktop
+notification (iTerm2, kitty, WezTerm, Ghostty) it sends one too, with the title, folder, and what the session asks.
+Inside tmux or screen, only the bell goes out. `--quiet` turns both off.
+
 The terminal handling and drawing come from [`tui`](https://github.com/vercel-labs/tui), wtop's one runtime dependency.
 
 ## Custom panels
