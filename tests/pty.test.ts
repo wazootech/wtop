@@ -36,7 +36,8 @@ test("works in a real terminal: draw, select, open, resize, and quit", async () 
     view.terminal.write("kkk\r");
     await view.sees("Waiting on");
     view.terminal.resize(20, 12);
-    await view.sees("terminal too small");
+    // The renderer may move the cursor over the spaces between words, so look for the last word alone.
+    await view.sees("small");
     view.terminal.resize(80, 12);
     await view.sees("Alpha task");
     view.terminal.write("q");
