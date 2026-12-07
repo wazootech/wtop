@@ -8,6 +8,7 @@ import { top } from "./commands/top.ts";
 import { watch } from "./commands/watch.ts";
 import { web } from "./commands/web.ts";
 import type { Opener } from "./tui/open.ts";
+import type { Sender } from "./tui/send.ts";
 
 const HELP = `wtop - see your running and background coding agent sessions
 
@@ -32,6 +33,7 @@ Options for the live view, ls, and watch:
 
 Options for the live view:
   --quiet            No bell or desktop notification when a session starts needing you
+  --send             Let s send a message to a done or closed session, after showing the command
 
 Options for the live view, ls, and web:
   --config <path>    Custom panels (default ~/.config/wtop/config.toml, or $WTOP_CONFIG)
@@ -78,7 +80,18 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 };
 // The live view opens sessions through this, so it never imports an action itself. It loads on the first `o`.
 const opener: Opener = { prepare: async (key) => (await import("./commands/open.ts")).liveOpener().prepare(key) };
-const live = (args: string[]) => top(args, undefined, opener);
+// Under `wtop --send`, the `s` key sends through this. It loads on the first message, with one ledger for the view.
+let loaded: Promise<Sender> | undefined;
+const sender: Sender = {
+  prepare: async (key, message) => {
+    loaded ??= import("./commands/live-send.ts").then(
+      (module) => module.liveSender(),
+      (error: unknown) => ((loaded = undefined), Promise.reject(error)), // the next `s` tries again
+    );
+    return (await loaded).prepare(key, message);
+  },
+};
+const live = (args: string[]) => top(args, undefined, { opener, sender });
 
 export async function main(argv: string[]): Promise<number> {
   const [name, ...args] = argv;

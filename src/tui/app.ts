@@ -4,10 +4,12 @@ import type { Feed, Update } from "@/core/feed.ts";
 import type { Session } from "@/core/session.ts";
 import { type Announcement, createAnnouncer } from "./announce.ts";
 import { type Running, startTerminal, type Ui } from "./draw.ts";
-import { createOpening, type Opener } from "./open.ts";
+import { createAsking } from "./ask.ts";
+import { askOpen, type Opener } from "./open.ts";
 import { watchedOutput } from "./output.ts";
 import { press } from "./press.ts";
 import { screen } from "./screen.ts";
+import { askSend, type Sender } from "./send.ts";
 import { initialState, type State, selectedKey, withSessions } from "./state.ts";
 
 const REDRAW_MS = 10_000; // keeps ages current
@@ -18,6 +20,8 @@ export interface App {
   color: boolean;
   /** Opens the selected session in a new terminal, for the `o` key. Without it, the key says it cannot. */
   opener?: Opener;
+  /** Sends a message to the selected session, for the `s` key (`wtop --send`). Without it, the key says how. */
+  sender?: Sender;
   /** Tells the person a session started needing them. Without it, the view stays quiet (`--quiet`). */
   notify?: (announcement: Announcement) => void;
   /** Runs the view in a terminal. Tests pass a screen of their own. */
@@ -25,34 +29,39 @@ export interface App {
 }
 
 function createView(app: App, quit: () => void) {
-  let state = initialState();
+  let state: State = { ...initialState(), canSend: Boolean(app.sender) };
   let page = 1;
   let running: Running | undefined;
   const change = (next: (current: State) => State) => {
     state = next(state);
     running?.redraw();
   };
-  const opening = createOpening(app.opener, change);
+  const asking = createAsking(change);
   const ui: Ui = {
     lines(size) {
       const drawn = screen(state, size, Date.now());
       ({ state, page } = drawn);
       return drawn.lines;
     },
-    key(name) {
+    key(name, pasted) {
       // Ctrl-C quits as `q` does, so the exit code stays 0. Other Ctrl keys, such as Ctrl-Z, go to the terminal.
       if (name === "ctrl-c") {
         quit();
         return true;
       }
       if (name.startsWith("ctrl-")) return false;
-      const result = press(state, name, page);
+      if (asking.checking()) return true; // a key typed now must not answer the question the check ends in
+      const writing = state.writing;
+      const result = press(state, name, page, pasted);
       state = result.state;
       if (result.action === "quit") quit();
       if (result.action === "refresh") app.feed.refresh();
-      if (result.action === "open") void opening.ask(selectedKey(state));
-      if (result.action === "confirm") void opening.confirm();
-      if (result.action === "cancel") opening.cancel();
+      if (result.action === "open") void askOpen(asking, app.opener, selectedKey(state));
+      if (result.action === "send" && writing) {
+        void askSend(asking, change, app.sender, writing, state.drafts[writing] ?? "");
+      }
+      if (result.action === "confirm") void asking.confirm();
+      if (result.action === "cancel") asking.cancel();
       return true;
     },
   };

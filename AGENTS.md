@@ -16,12 +16,13 @@ worktrees for all changes.
 - Follow Unix conventions: data on stdout, errors on stderr, meaningful exit codes, plain output when piped.
 - The JSON format in `docs/json.md` is a public contract.
 - Reading commands never change anything; only `send` and `open` act, when asked, for one session. Action code lives in
-  `src/actions/`, and only `src/commands/send.ts`, `src/commands/open.ts`, and `src/web/send.ts` may import it. Only
-  `open.ts` may import the terminal launcher in `src/actions/launch/`. Only `src/cli.ts` may import the send and open
-  commands, and only `src/commands/web.ts` may load `src/web/send.ts`, all three only with `import()`, so no other
-  command loads action code. The live view gets its `o` key through the `Opener` interface. `lint:imports` enforces all
-  of it.
-- The web view is read-only unless started with `wtop web --send`. Every request that acts passes the checks in
+  `src/actions/`, and only `src/commands/send.ts`, `src/commands/open.ts`, `src/commands/live-send.ts`, and
+  `src/web/send.ts` may import it. Only `open.ts` may import the terminal launcher in `src/actions/launch/`. Only
+  `src/cli.ts` may import the send and open commands and `live-send.ts`, and only `src/commands/web.ts` may load
+  `src/web/send.ts`, all four only with `import()`, so no other command loads action code. The live view gets its `o`
+  key through the `Opener` interface and, under `wtop --send`, its `s` key through `Sender`. The web view and the live
+  view send through the same checks, `prepareSend` in `src/actions/prepare.ts`. `lint:imports` enforces all of it.
+- The web view is read-only unless started with `wtop web --send`, and the live view unless started with `wtop --send`. Every request that acts passes the checks in
   `src/web/guard.ts` (POST, JSON, same Origin, the per-process token) after the Host and login checks in
   `src/web/access.ts`. Never treat `Tailscale-User-Login` as proof against programs on this computer.
 - Run programs with an argument array, never through a shell. Never write a message someone sends to a file or log.

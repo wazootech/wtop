@@ -1,10 +1,9 @@
 // The web view's one action, on only with `wtop web --send`: continue one session that is not running, as `wtop send`
 // does. server.ts has already checked Host, login, token, and Origin. This module makes every check `wtop send` makes,
 // again on the confirming request, and is the only web module that may import src/actions/ (`lint:imports`).
-import { planSend, withoutMessage } from "@/actions/command.ts";
-import { createLedger, type Ledger, recentlySent } from "@/actions/ledger.ts";
-import { checkCommandLine, checkFolder, findClaude, runClaimed } from "@/actions/run.ts";
-import { findTarget, machineSources, refuseRunning, type Sources, type Target } from "@/actions/target.ts";
+import { createLedger, type Ledger } from "@/actions/ledger.ts";
+import { prepareSend } from "@/actions/prepare.ts";
+import { findTarget, machineSources, type Sources } from "@/actions/target.ts";
 import { createToken } from "@/web/guard.ts";
 import { createLimiter, createLog, type Entry } from "@/web/limits.ts";
 import { json, type WebActions } from "@/web/server.ts";
@@ -45,12 +44,6 @@ async function readBody(request: Request): Promise<Body> {
   return { session, message, confirm: confirm === true };
 }
 
-async function refuseBusy(target: Target, id: string, sources: Sources, ledger: Ledger): Promise<void> {
-  const left = await ledger.wait(id);
-  if (left > 0) throw recentlySent(id, left);
-  await refuseRunning(target, sources);
-}
-
 export function createSendActions(options: Options = {}): WebActions {
   const { sources = machineSources(), ledger = createLedger(), executable } = options;
   const limit = options.limit ?? createLimiter(RATE.max, RATE.windowMs);
@@ -60,14 +53,9 @@ export function createSendActions(options: Options = {}): WebActions {
   async function send(body: Body, record: (session: string, outcome: Entry["outcome"]) => void) {
     const target = await findTarget(body.session, sources);
     try {
-      const plan = planSend(target, body.message);
-      await refuseBusy(target, plan.id, sources, ledger);
-      await checkFolder(plan.cwd);
-      const claude = executable ?? findClaude();
-      checkCommandLine([claude, ...plan.args]); // before claiming, so a command that cannot start leaves no claim
-      if (!body.confirm) return json({ argv: withoutMessage(plan), cwd: plan.cwd });
-      // Claimed before running, so a second request for this session fails here.
-      const result = await runClaimed(plan, claude, ledger);
+      const prepared = await prepareSend(target, body.message, { sources, ledger, executable });
+      if (!body.confirm) return json({ argv: prepared.argv, cwd: prepared.plan.cwd });
+      const result = await prepared.run();
       record(target.key, result.outcome);
       return json({ outcome: result.outcome, exitCode: result.exitCode, note: result.note });
     } catch (error) {

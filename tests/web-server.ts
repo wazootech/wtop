@@ -25,7 +25,7 @@ export interface World {
 
 export const executable = (fake: Fake) => `${fake.dir}/bin/claude${process.platform === "win32" ? ".exe" : ""}`;
 
-function sources(fake: Fake, world: World): Sources {
+export function sources(fake: Fake, world: World): Sources {
   const closed = (key: string): ClosedSession => ({ key, folder: "work", cwd: fake.work, resume: "", prs: [] });
   const entry = (sessionId: string): AgentEntry => ({ sessionId, cwd: fake.work, kind: "interactive", startedAt: 1 });
   return {

@@ -48,7 +48,7 @@ export function screen(state: State, size: Size, now: number): Screen {
   const content = body(state, size, room, now);
   const bottom = question
     ? question.map((text) => [{ text, tone: "strong" as const }])
-    : [footer(state, content.hidden)];
+    : [footer(state, content.hidden, size.columns)];
   const blank = Array.from({ length: Math.max(0, room - content.lines.length) }, (): Line => []);
   const lines = [header(state, size.columns), ...content.lines, ...blank, ...bottom].map((l) => fit(l, size.columns));
   return { lines, state: content.state, page: Math.max(1, room) };

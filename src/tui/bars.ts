@@ -6,7 +6,7 @@ import { fit, type Line } from "./lines.ts";
 import { folderChoices } from "./search.ts";
 import type { State } from "./state.ts";
 
-const HINTS = "j/k move  enter open  / search  f folder  v view  o open in terminal  1-9 panel  0 all  ? help  q quit";
+const HINTS = "j/k move  enter open  1-9 panel  / search  f folder  o open  s send  ? help  q quit";
 export const HELP = [
   "q, Ctrl-C      quit",
   "j, k, arrows   move between headings and rows",
@@ -20,6 +20,7 @@ export const HELP = [
   "0              show everything: every panel, no search or folder",
   "r              refresh now",
   "o              open the selected session in a new terminal, after asking",
+  "s              write to a done or closed session (wtop --send); Enter shows the command, y sends",
   "Ctrl-Z         suspend",
   "?              show or hide this help",
 ];
@@ -52,7 +53,31 @@ export function header(state: State, columns: number): Line {
   return fit([title, { text, tone: "muted" }], columns);
 }
 
-export function footer(state: State, hidden: string): Line {
+/** The end of the text that fits in `room` columns, so the end being typed stays in view. */
+function tail(text: string, room: number): string {
+  if (width(text) <= room) return text;
+  const kept: string[] = [];
+  for (const part of Array.from(new Intl.Segmenter().segment(text), (p) => p.segment).reverse()) {
+    if (width(`…${part}${kept.join("")}`) > room) break;
+    kept.unshift(part);
+  }
+  return `…${kept.join("")}`;
+}
+
+function messageField(state: State, columns: number): Line {
+  const draft = plain(state.drafts[state.writing ?? ""] ?? "");
+  const hint = columns >= 70 ? "   Enter shows the command, Esc keeps the draft" : "";
+  const room = Math.max(1, columns - width("Message: ▏") - width(hint));
+  return [
+    { text: "Message: ", tone: "needs" },
+    { text: tail(draft, room) },
+    { text: "▏", tone: "needs" },
+    { text: hint, tone: "muted" },
+  ];
+}
+
+export function footer(state: State, hidden: string, columns: number): Line {
+  if (state.writing !== undefined) return messageField(state, columns);
   if (state.searching) {
     const query = plain(state.filters.query);
     return [
