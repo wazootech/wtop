@@ -7,8 +7,8 @@ import type { Size } from "./screen.ts";
 /** What the live view gives the terminal to run. */
 export interface Ui {
   lines(size: Size): Line[];
-  /** True when the view used the key. Ctrl-C and Ctrl-Z are left to the terminal. */
-  key(name: string): boolean;
+  /** True when the view used the key. Ctrl-C and Ctrl-Z are left to the terminal. `pasted` is a paste's text. */
+  key(name: string, pasted?: string): boolean;
 }
 
 export interface Running {
@@ -47,7 +47,7 @@ function nameOf(key: Key): string {
 
 const options = (ui: Ui) => ({
   view: (frame: Frame) => paint(frame, ui.lines({ columns: frame.rect.columns, rows: frame.rect.rows })),
-  keys: (key: Key) => ui.key(nameOf(key)),
+  keys: (key: Key) => ui.key(nameOf(key), key.name === "paste" ? key.text : undefined),
 });
 
 const RESUME_MS = 100;

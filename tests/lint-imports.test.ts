@@ -61,13 +61,17 @@ test("lets cli load send and open, and web load the web send module, only lazily
   const lazy = await lint({
     "src/cli.ts": 'const a = () => import("./commands/send.ts");\nconst b = () => import(`./commands/open.ts`);\n',
     "src/commands/web.ts": 'const m = await import("@/web/send.ts");\n',
+    "src/commands/live-send.ts": 'import { prepareSend } from "@/actions/prepare.ts";\n',
   });
   expect(lazy).toEqual({ code: 0, err: "" });
+  const reading = await lint({ "src/commands/top.ts": 'const s = () => import("./live-send.ts");\n' });
+  expect(reading.err).toContain("reading code must not import src/commands/live-send.ts");
   for (const [path, text] of [
     ["src/cli.ts", 'import { send } from "./commands/send.ts";\n'],
     ["src/cli.ts", 'import type { liveOpener } from "./commands/OPEN.ts";\n'],
     ["src/cli.ts", 'const { open } = require("./commands/open.ts");\n'],
     ["src/commands/web.ts", 'import { createSendActions } from "@/web/send.ts";\n'],
+    ["src/cli.ts", 'import { liveSender } from "./commands/live-send.ts";\n'],
   ] as const) {
     const result = await lint({ [path]: text });
     expect(result.err).toContain("only with import()");
@@ -80,7 +84,7 @@ test("a command that only reads loads no action code", () => {
     const { main } = await import(${JSON.stringify(`${import.meta.dir}/../src/cli.ts`)});
     await main(["config"]);
     const loaded = Object.keys(require.cache).map((path) => path.replaceAll("\\\\", "/"));
-    console.error(JSON.stringify(loaded.filter((path) => /\\/src\\/(actions|commands\\/(send|open)\\.ts)/.test(path))));
+    console.error(JSON.stringify(loaded.filter((path) => /\\/src\\/(actions|commands\\/(send|open|live-send)\\.ts)/.test(path))));
   `;
   const child = Bun.spawnSync([process.execPath, "-e", script], { stdout: "ignore" });
   expect(child.exitCode).toBe(0);

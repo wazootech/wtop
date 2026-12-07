@@ -26,6 +26,12 @@ export interface State {
   searching: boolean;
   /** The highlighted entry of the open folder list, counted from 0 for "All folders". Undefined when it is shut. */
   picking?: number;
+  /** True under `wtop --send`, when `s` writes a message. */
+  canSend: boolean;
+  /** The session whose message field is open. */
+  writing?: string;
+  /** Unsent messages by session, kept when the field closes. */
+  drafts: Record<string, string>;
   /** Comfortable puts each row's headline on a line of its own. */
   density: "compact" | "comfortable";
   /** First line of the board shown. */
@@ -48,6 +54,8 @@ export const initialState = (): State => ({
   filters: { query: "" },
   searching: false,
   density: "compact",
+  canSend: false,
+  drafts: {},
   top: 0,
 });
 

@@ -1,9 +1,10 @@
 // How each key changes what the live view shows. No input or output happens here.
 import { groups } from "./groups.ts";
 import { searchKey } from "./search.ts";
+import { sendKey } from "./send.ts";
 import { cursorIndex, recursor, type State, selectedKey, stops } from "./state.ts";
 
-export type Action = "quit" | "refresh" | "open" | "confirm" | "cancel";
+export type Action = "quit" | "refresh" | "open" | "send" | "confirm" | "cancel";
 
 const STEPS: Record<string, -1 | 1> = { up: -1, k: -1, down: 1, j: 1 };
 const PAGES: Record<string, -1 | 1> = { pageup: -1, pagedown: 1 };
@@ -55,11 +56,15 @@ function navigate(state: State, key: string, page: number): State {
   return step ? move(state, step) : state;
 }
 
-/** `page` is how many lines the board shows at once. */
-export function press(state: State, key: string, page: number): { state: State; action?: Action } {
+/** `page` is how many lines the board shows at once. `pasted` is the text of a `paste` key. */
+export function press(state: State, key: string, page: number, pasted?: string): { state: State; action?: Action } {
   if (state.confirm) return { state: { ...state, confirm: undefined }, action: key === "y" ? "confirm" : "cancel" };
-  const searched = searchKey(state, key);
+  // The message field takes every key while open, then the search field and folder list, then `s`.
+  if (state.writing !== undefined) return sendKey(state, key, pasted)!;
+  const searched = searchKey(state, key, pasted);
   if (searched) return { state: searched };
+  const written = sendKey(state, key);
+  if (written) return written;
   if (key === "q") return { state, action: "quit" };
   if (key === "r") return { state, action: "refresh" };
   if (key === "o" && !state.help) return { state, action: "open" };

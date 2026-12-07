@@ -33,6 +33,7 @@ wtop watch --status needs    # a line each time a session starts waiting
 wtop web                     # the web view at http://127.0.0.1:4747
 wtop web --tailnet --allow alice@example.com   # also readable from your phone, through tailscale serve
 wtop web --send              # the web view can also send to a session that is not running
+wtop --send                  # so can the live view, with the s key
 wtop config                  # the default panels, as a config file to edit
 wtop send <id|name> <message> # continue a session that is not running, after asking
 wtop open <id|name>          # open a session in a new terminal window, after asking
@@ -81,7 +82,7 @@ cat prompt.md | wtop send 3f2a1b9c --yes - # - reads the message from stdin
 - After sending to a session, or opening a closed one, wtop refuses to send to it or open it again for 5 minutes, and
   says so. A session woken seconds earlier may not be listed as active yet, and a second send then started a copy. The
   claim is an empty file named after the session id in `~/.local/state/wtop/sent/` (or `$WTOP_STATE_DIR/sent/`),
-  shared by `wtop send`, `wtop open`, and `wtop web --send`. Deleting it ends the wait. When `claude` cannot start,
+  shared by `wtop send`, `wtop open`, `wtop web --send`, and `wtop --send`. Deleting it ends the wait. When `claude` cannot start,
   such as for a message too long for the command line (about 32,000 characters on Windows), wtop says why and keeps no
   claim.
 - If Claude Code starts a copy anyway, wtop says so and exits with `1`. The copy has the message; `claude agents` lists
@@ -150,12 +151,20 @@ text, facts, and pull requests in place. `--status` and `--folder` narrow it; `-
 | `1` to `9`, `0`              | Show one panel by its position. `0` shows everything: every panel, no search or folder filter     |
 | `r`                          | Refresh now                                                                                       |
 | `o`                          | Open the selected session in a new terminal, after asking (see [Open a session](#open-a-session)) |
+| `s`                          | With `wtop --send`, write to a done or closed session (see below)                                 |
 | Ctrl-Z                       | Suspend                                                                                           |
 | `?`                          | Help                                                                                              |
 
 Without a terminal (a pipe, or `TERM=dumb`), it prints the sessions once, as `wtop ls` does, and exits. With
 `NO_COLOR` there is no color; `›` marks the cursor either way. Narrow terminals drop what a row is waiting on or doing,
 then the folder. A `SIGTERM` or `SIGHUP` restores the terminal and then ends the process.
+
+`wtop --send` lets `s` send a message to the selected session, on the same rows as the web view's message box: finished
+background sessions and closed ones. The message field at the bottom takes every key until Enter or Esc; Esc keeps the
+draft for that session. A paste arrives as one line. Enter shows the exact command with the start of the message and
+the folder it runs in, and only `y` sends. Every check `wtop send` makes runs when the command is shown and again on
+`y`, so a session that started meanwhile is refused. Afterwards the view says sent, copy, or failed, in the web view's
+words, and never shows the message again. Without `--send`, the live view loads no code that acts.
 
 When a session starts needing you, or asks for something new, the live view rings the terminal bell, as the web view
 notifies. Sessions already waiting when it starts stay quiet. In terminals known to show a plain OSC 9 as a desktop
@@ -348,7 +357,7 @@ installed, and your system fonts otherwise.
 ## Privacy
 
 - Reading commands never change anything. Only `wtop send` and `wtop open` act, and only when you run them for one
-  session, or press `o` in the live view and answer yes. Every other command and key only read, and show resume and
+  session, or press `o` in the live view (or `s` under `wtop --send`) and answer yes. Every other command and key only read, and show resume and
   attach commands for you to run. The web view only reads unless you start it with `wtop web --send`; then it can send
   to one session per confirmed click.
 - `wtop open` starts a terminal running Claude Code in the session's folder. It sends no message and writes nothing,

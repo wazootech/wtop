@@ -1,6 +1,6 @@
 // The live view's `o` key: shows the command, asks, then opens the selected session in a new terminal. The view only
 // reads, so what opens a session comes from outside, through `Opener`.
-import type { State } from "./state.ts";
+import type { Asking, Words } from "./ask.ts";
 
 export interface Prepared {
   /** The exact command, shown before asking. */
@@ -14,42 +14,13 @@ export interface Opener {
   prepare: (key: string) => Promise<Prepared>;
 }
 
-type Change = (next: (state: State) => State) => void;
+const OPENING: Words = { ask: "Open in a new terminal?", yes: "opens", no: "not opened", busy: "opening…" };
 
-const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-export function createOpening(opener: Opener | undefined, change: Change) {
-  let pending: Prepared | undefined;
-  const say = (notice: string) => change((state) => ({ ...state, notice, confirm: undefined }));
-  return {
-    async ask(key: string | undefined): Promise<void> {
-      if (!opener) return say("this view cannot open sessions");
-      if (!key) return say("no session selected");
-      try {
-        const prepared = await opener.prepare(key);
-        pending = prepared;
-        change((state) => ({
-          ...state,
-          confirm: `Open in a new terminal? ${prepared.command}   y opens, other keys cancel`,
-        }));
-      } catch (error) {
-        say(`not opened: ${reason(error)}`);
-      }
-    },
-    async confirm(): Promise<void> {
-      const prepared = pending;
-      pending = undefined;
-      if (!prepared) return;
-      say("opening…");
-      try {
-        say(await prepared.open());
-      } catch (error) {
-        say(`not opened: ${reason(error)}`);
-      }
-    },
-    cancel(): void {
-      pending = undefined;
-      say("not opened");
-    },
-  };
+export function askOpen(asking: Asking, opener: Opener | undefined, key: string | undefined): Promise<void> | void {
+  if (!opener) return asking.say("this view cannot open sessions");
+  if (!key) return asking.say("no session selected");
+  return asking.ask(OPENING, async () => {
+    const { command, open } = await opener.prepare(key);
+    return { command, run: open };
+  });
 }
