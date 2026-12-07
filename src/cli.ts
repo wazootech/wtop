@@ -30,6 +30,9 @@ Options for the live view, ls, and watch:
   --status <list>    Only these: needs, working, recent, parked, done
   --folder <name>    Only sessions in this folder
 
+Options for the live view:
+  --quiet            No bell or desktop notification when a session starts needing you
+
 Options for the live view, ls, and web:
   --config <path>    Custom panels (default ~/.config/wtop/config.toml, or $WTOP_CONFIG)
 

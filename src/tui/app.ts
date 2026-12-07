@@ -2,6 +2,7 @@
 import { redirectDiagnostics } from "@/core/diagnostics.ts";
 import type { Feed, Update } from "@/core/feed.ts";
 import type { Session } from "@/core/session.ts";
+import { type Announcement, createAnnouncer } from "./announce.ts";
 import { type Running, startTerminal, type Ui } from "./draw.ts";
 import { createOpening, type Opener } from "./open.ts";
 import { watchedOutput } from "./output.ts";
@@ -17,6 +18,8 @@ export interface App {
   color: boolean;
   /** Opens the selected session in a new terminal, for the `o` key. Without it, the key says it cannot. */
   opener?: Opener;
+  /** Tells the person a session started needing them. Without it, the view stays quiet (`--quiet`). */
+  notify?: (announcement: Announcement) => void;
   /** Runs the view in a terminal. Tests pass a screen of their own. */
   start?: (ui: Ui) => Running;
 }
@@ -59,10 +62,12 @@ function createView(app: App, quit: () => void) {
 type View = ReturnType<typeof createView>;
 
 function onUpdate(app: App, view: View, fail: (error: Error) => void) {
+  const announce = createAnnouncer();
   return (update: Update) => {
     if (!("error" in update)) {
       const shown = { ...update, sessions: update.sessions.filter(app.matches) };
       view.change((state) => withSessions(state, shown, Date.now()));
+      for (const announcement of announce(shown.sessions)) app.notify?.(announcement);
     } else if (view.loaded()) view.change((state) => ({ ...state, error: update.error }));
     else fail(new Error(update.error));
   };
