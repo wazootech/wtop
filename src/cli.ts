@@ -84,7 +84,10 @@ const opener: Opener = { prepare: async (key) => (await import("./commands/open.
 let loaded: Promise<Sender> | undefined;
 const sender: Sender = {
   prepare: async (key, message) => {
-    loaded ??= import("./commands/live-send.ts").then((module) => module.liveSender());
+    loaded ??= import("./commands/live-send.ts").then(
+      (module) => module.liveSender(),
+      (error: unknown) => ((loaded = undefined), Promise.reject(error)), // the next `s` tries again
+    );
     return (await loaded).prepare(key, message);
   },
 };

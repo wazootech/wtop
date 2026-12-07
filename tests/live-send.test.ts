@@ -120,6 +120,80 @@ test("the message takes every key, Esc keeps the draft, Enter shows the command,
   await view.quit();
 });
 
+test("keys typed while a slow check runs never answer the question it ends in", async () => {
+  const { sender, sent } = fakeSender();
+  let release = () => {};
+  const slow: Sender = {
+    prepare: async (key, message) => (
+      await new Promise<void>((done) => (release = done)),
+      sender.prepare(key, message)
+    ),
+  };
+  let opened = 0;
+  let listener: Listener = () => {};
+  let terminal!: ReturnType<typeof testTerminal>;
+  const done = runView({
+    color: false,
+    matches: () => true,
+    sender: slow,
+    opener: { prepare: async () => ({ command: "wt.exe", open: async () => (opened++, "opened") }) },
+    start: (ui) => ((terminal = testTerminal(ui, 100, 16)), terminal.running),
+    feed: { subscribe: (next) => ((listener = next), () => {}), refresh: () => {} },
+  });
+  listener({ sessions, closed: [closed] });
+  const view = { terminal, screen: () => terminal.screen().join("\n") } as ReturnType<typeof start>;
+  select(view, "Finished one");
+  terminal.press("s");
+  for (const key of "first") terminal.press(key);
+  terminal.press("enter");
+  await settle();
+  expect(view.screen()).toContain("checking…");
+  for (const key of ["s", "o", "y", "y"]) terminal.press(key); // ignored: no second question, no answer
+  release();
+  await settle();
+  expect(view.screen()).toContain("Send? claude --resume dddd");
+  expect(sent).toEqual([]);
+  expect(opened).toBe(0);
+  terminal.press("y");
+  await settle();
+  expect(sent).toEqual([{ key: "dddd", message: "first" }]);
+  terminal.press("q");
+  await done;
+});
+
+test("a draft changed after sending is kept", async () => {
+  let release = () => {};
+  const sent: string[] = [];
+  const slowSend: Sender = {
+    prepare: async (_key, message) => ({
+      command: "claude",
+      send: async () => {
+        await new Promise<void>((done) => (release = done));
+        sent.push(message);
+        return { sent: true, said: "Sent. It continues in the background." };
+      },
+    }),
+  };
+  const view = start(slowSend);
+  select(view, "Finished one");
+  view.terminal.press("s");
+  view.type("one");
+  view.terminal.press("enter");
+  await settle();
+  view.terminal.press("y");
+  await settle();
+  view.terminal.press("s"); // while it sends, write more
+  view.type(" two");
+  view.terminal.press("escape");
+  release();
+  await settle();
+  expect(sent).toEqual(["one"]);
+  view.terminal.press("s");
+  expect(view.screen()).toContain("Message: one two▏");
+  view.terminal.press("escape");
+  await view.quit();
+});
+
 test("a closed row takes a message too, and a refusal is said, with nothing sent", async () => {
   const view = start(fakeSender("Claude Code lists this session as running").sender);
   select(view, "Old audit"); // in the closed group, which starts shut

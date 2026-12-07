@@ -36,9 +36,15 @@ const TUI = "src/tui/draw.ts";
 
 /** Where an import inside src/ points, as a lower-case path from the repository root, or undefined for packages. */
 function target(file: string, specifier: string): string | undefined {
-  if (specifier.startsWith("@/")) return posix.join("src", specifier.slice(2)).toLowerCase();
-  if (specifier.startsWith(".")) return posix.join(posix.dirname(file), specifier).toLowerCase();
-  return undefined;
+  let path: string;
+  if (specifier.startsWith("@/")) path = posix.join("src", specifier.slice(2));
+  else if (specifier.startsWith(".")) path = posix.join(posix.dirname(file), specifier);
+  else return undefined;
+  // `@/commands/send`, `@/commands/send.js`, and `@/commands/send.ts` are one module, so compare them as `.ts`.
+  return path
+    .toLowerCase()
+    .replace(/\.(m|c)?[jt]sx?$/, "")
+    .concat(".ts");
 }
 
 /** Whether `file` may import `to` at all. Both are lower case. */

@@ -27,7 +27,8 @@ export function liveSender(deps: SendDeps = { sources: machineSources(), ledger:
         // Every check again: the session may have started while the question was on screen.
         send: async () => {
           const { outcome } = await (await prepare(key, message)).run();
-          return { sent: outcome === "sent", said: OUTCOMES[outcome] };
+          // A copy has the message too, so its draft goes, and a resend cannot deliver it twice.
+          return { sent: outcome !== "failed", said: OUTCOMES[outcome] };
         },
       };
     },

@@ -26,10 +26,17 @@ const reason = (error: unknown) => (error instanceof Error ? error.message : Str
 
 export function createAsking(change: Change) {
   let pending: { question: Question; words: Words } | undefined;
+  // While a check runs, the view takes no keys, so nothing typed meanwhile can answer the question it ends in.
+  let checking = false;
   const say = (notice: string) => change((state) => ({ ...state, notice, confirm: undefined }));
   return {
     say,
+    /** True while a check runs; the view then ignores keys. */
+    checking: () => checking,
     async ask(words: Words, prepare: () => Promise<Question>): Promise<void> {
+      if (checking || pending) return; // one question at a time
+      checking = true;
+      say("checking…");
       try {
         const question = await prepare();
         pending = { question, words };
@@ -37,6 +44,8 @@ export function createAsking(change: Change) {
         change((state) => ({ ...state, confirm }));
       } catch (error) {
         say(`${words.no}: ${reason(error)}`);
+      } finally {
+        checking = false;
       }
     },
     async confirm(): Promise<void> {

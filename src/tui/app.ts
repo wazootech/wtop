@@ -50,6 +50,7 @@ function createView(app: App, quit: () => void) {
         return true;
       }
       if (name.startsWith("ctrl-")) return false;
+      if (asking.checking()) return true; // a key typed now must not answer the question the check ends in
       const writing = state.writing;
       const result = press(state, name, page, pasted);
       state = result.state;

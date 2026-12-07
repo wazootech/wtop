@@ -55,7 +55,10 @@ export function askSend(asking: Asking, change: Change, sender: Sender | undefin
     const { command, send } = await sender.prepare(key, message);
     const run = async () => {
       const { sent, said } = await send();
-      if (sent) change((state) => ({ ...state, drafts: { ...state.drafts, [key]: "" } }));
+      // Forget the draft only if it is still what was sent, so later typing is never lost.
+      const forget = (state: State) =>
+        state.drafts[key] === message ? { ...state, drafts: { ...state.drafts, [key]: "" } } : state;
+      if (sent) change(forget);
       return said;
     };
     return { command, run };

@@ -72,6 +72,8 @@ test("lets cli load send and open, and web load the web send module, only lazily
     ["src/cli.ts", 'const { open } = require("./commands/open.ts");\n'],
     ["src/commands/web.ts", 'import { createSendActions } from "@/web/send.ts";\n'],
     ["src/cli.ts", 'import { liveSender } from "./commands/live-send.ts";\n'],
+    ["src/cli.ts", 'import { liveSender } from "./commands/live-send";\n'],
+    ["src/cli.ts", 'export { send } from "@/commands/send.js";\n'],
   ] as const) {
     const result = await lint({ [path]: text });
     expect(result.err).toContain("only with import()");
@@ -99,4 +101,12 @@ test("only src/tui/draw.ts imports the tui package", async () => {
   }
   expect((await lint({ "src/tui/draw.ts": 'import { runApp } from "tui";\n' })).code).toBe(0);
   expect((await lint({ "tests/tui.test.ts": 'import { runApp } from "tui";\n' })).code).toBe(0);
+});
+
+test("an import without .ts, or with .js, is checked as the .ts module", async () => {
+  for (const specifier of ["@/commands/live-send", "@/commands/live-send.js", "@/actions/prepare"]) {
+    const result = await lint({ "src/tui/x.ts": `import { a } from "${specifier}";\n` });
+    expect(result.err).toContain("reading code must not import");
+    expect(result.code).toBe(1);
+  }
 });
