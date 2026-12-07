@@ -60,11 +60,15 @@ export interface Reported {
   kind: string;
   state?: string;
   status?: string;
+  /** What a waiting session waits on, such as a permission prompt. Claude Code sets it only while it waits. */
+  waitingFor?: string;
 }
 
 export function statusFor(reported: Reported, lastActive: number, now: number): Status {
+  // A session that says what it waits on needs you, whatever its status says. `waitingFor` came in Claude Code
+  // 2.1.162. Before 2.1.212, sandbox, MCP-input, and managed-settings prompts showed as working (see its CHANGELOG.md).
+  if (reported.status === "waiting" || reported.waitingFor) return "needs";
   if (reported.status === "busy") return "working";
-  if (reported.status === "waiting") return "needs";
   if (reported.kind === "background") {
     if (reported.state === "blocked" || reported.state === "failed") return "needs";
     if (reported.state === "working" || reported.state === "running") return "working";

@@ -18,6 +18,10 @@ test("groups sessions by status", () => {
   expect(statusFor({ kind: "background", state: "blocked" }, old, now)).toBe("needs");
   expect(statusFor({ kind: "background", state: "done" }, old, now)).toBe("done");
   expect(statusFor({ kind: "background", state: "done", status: "busy" }, old, now)).toBe("working");
+  // A sandbox, MCP-input, or managed-settings prompt: older Claude Code reported it as busy, with waitingFor set.
+  expect(statusFor({ kind: "interactive", status: "busy", waitingFor: "MCP input" }, old, now)).toBe("needs");
+  expect(statusFor({ kind: "background", state: "running", waitingFor: "sandbox" }, old, now)).toBe("needs");
+  expect(statusFor({ kind: "interactive", status: "busy", waitingFor: "" }, old, now)).toBe("working");
 });
 
 test("orders waiting sessions oldest first and the rest newest first", () => {
