@@ -27,11 +27,14 @@ test("works in a real terminal: draw, select, open, resize, and quit", async () 
   const view = start();
   try {
     await view.sees("Bravo task");
-    view.terminal.write("j");
+    // Past the empty Working heading and the Recent heading to Bravo, then open it.
+    view.terminal.write("jjj");
     view.terminal.write("\r");
-    await view.sees("Id: bbbb2222");
+    await view.sees("bbbb2222 ·");
+    // Only changed cells are drawn, so look for the text that opening Alpha adds.
     view.terminal.write("\u001b");
-    await view.sees("Alpha task");
+    view.terminal.write("kkk\r");
+    await view.sees("Waiting on");
     view.terminal.resize(20, 12);
     await view.sees("terminal too small");
     view.terminal.resize(80, 12);
@@ -91,7 +94,7 @@ test.skipIf(process.platform === "win32")(
       await view.sees("Alpha task");
       view.child.kill("SIGTERM");
       await view.sees("\u001b[?1049l");
-      await view.sees("view closed SIGTERM");
+      expect(await view.child.exited).toBe(143);
     } finally {
       view.child.kill();
       view.terminal.close();

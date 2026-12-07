@@ -86,3 +86,13 @@ test("a command that only reads loads no action code", () => {
   expect(child.exitCode).toBe(0);
   expect(JSON.parse(child.stderr.toString())).toEqual([]);
 });
+
+test("only src/tui/draw.ts imports the tui package", async () => {
+  for (const text of ['import { runApp } from "tui";\n', "export * from 'tui/prompt';\n", 'await import("tui");\n']) {
+    const result = await lint({ "src/tui/app.ts": text });
+    expect(result.err).toContain("only src/tui/draw.ts may import tui");
+    expect(result.code).toBe(1);
+  }
+  expect((await lint({ "src/tui/draw.ts": 'import { runApp } from "tui";\n' })).code).toBe(0);
+  expect((await lint({ "tests/tui.test.ts": 'import { runApp } from "tui";\n' })).code).toBe(0);
+});

@@ -38,7 +38,10 @@ worktrees for all changes.
   and [`CHANGELOG.md`](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md). Search the changelog to find
   when a command, flag, or output wtop depends on changed (`claude agents --json`, `claude attach`, `claude stop`,
   `--bg`, `--resume`), and cite the entry in the pull request.
-- No runtime dependencies. `jq` is the one optional exception, needed only for custom panels.
+- One runtime dependency: [`tui`](https://github.com/vercel-labs/tui), pinned exactly, for the live view's terminal
+  handling and drawing. Only `src/tui/draw.ts` may import it (`lint:imports` enforces it), so an API change touches one
+  file. Everything else in the live view builds plain lines. Add no other dependency. `jq` stays optional, needed only
+  for custom panels.
 - Import across folders with the `@/` alias for `src/`, never `../`. `lint:imports` enforces it.
 - Never commit real session data, including in tests and screenshots.
 
