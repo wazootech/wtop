@@ -144,7 +144,10 @@ text, facts, and pull requests in place. `--status` and `--folder` narrow it; `-
 | Enter, Space                 | Open or close the heading or row under the cursor. An open row includes conversation text         |
 | `l`, right                   | Open                                                                                              |
 | `h`, left, Esc               | Close the row; on a closed row or heading, close its group                                        |
-| `1` to `9`, `0`              | Show one panel by its position, or all. Without a config, `1` to `5` are the statuses below       |
+| `/`                          | Search titles, folders, and session text as you type. Enter keeps it, Esc clears it               |
+| `f`                          | Show one folder, from a list                                                                      |
+| `v`                          | Compact or comfortable rows (each row's headline on its own line)                                 |
+| `1` to `9`, `0`              | Show one panel by its position. `0` shows everything: every panel, no search or folder filter     |
 | `r`                          | Refresh now                                                                                       |
 | `o`                          | Open the selected session in a new terminal, after asking (see [Open a session](#open-a-session)) |
 | Ctrl-Z                       | Suspend                                                                                           |
