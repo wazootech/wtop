@@ -55,17 +55,19 @@ const RESUME_MS = 100;
 /**
  * After Ctrl-Z, `tui` gives the terminal back and stops the process. Where the system ignores the stop, as for a
  * terminal's own program with no job control, nothing would ever take the terminal again, so continue after a moment
- * either way. A process that did stop runs this once it is continued, when it changes nothing.
+ * either way. A process that did stop runs this once it is continued, when it changes nothing. Still needed on tui
+ * 0.3.0, where vercel-labs/tui#87 is open: see #38.
  */
 function resumeAfterSuspend(key: Key): void {
   if (process.platform === "win32" || nameOf(key) !== "ctrl-z") return;
   setTimeout(() => process.kill(process.pid, "SIGCONT"), RESUME_MS);
 }
 
-export function startTerminal(ui: Ui, color: boolean, output?: TerminalOutput): Running {
+/** `onSignal` runs after the terminal is restored on SIGHUP, SIGINT, SIGQUIT, or SIGTERM, just before the process exits. */
+export function startTerminal(ui: Ui, color: boolean, output?: TerminalOutput, onSignal?: () => void): Running {
   const base = options(ui);
   const keys = (key: Key) => base.keys(key) || (resumeAfterSuspend(key), false);
-  const app = runApp({ ...base, keys, colors: color ? undefined : "none", output });
+  const app = runApp({ ...base, keys, colors: color ? undefined : "none", output, onSignal });
   return { redraw: app.redraw, stop: app.stop, done: app.done() };
 }
 
