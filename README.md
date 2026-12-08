@@ -30,7 +30,7 @@ wtop ls --status needs       # only what is waiting on you
 wtop ls --closed             # sessions closed in the last 30 days, and how to resume them
 wtop show <id|name>          # everything about one session
 wtop watch --status needs    # a line each time a session starts waiting
-wtop web                     # the web view at http://127.0.0.1:4747
+wtop web                     # the web view at http://127.0.0.1:4747, or the next free port
 wtop web --tailnet --allow alice@example.com   # also readable from your phone, through tailscale serve
 wtop web --send              # the web view can also send to a session that is not running
 wtop --send                  # so can the live view, with the s key
@@ -296,6 +296,10 @@ tailscale serve --bg 4747    # in another terminal; you run this yourself, wtop 
 
 Then open `https://<this computer>.<your tailnet>.ts.net` on the phone. `wtop web` prints the address.
 
+When 4747 is taken, `wtop web` uses the next free port and prints the `tailscale serve --bg` command for it. A
+`tailscale serve` you set up earlier for 4747 forwards to whatever now holds 4747 until you run that command, so run it,
+or pass `--port 4747` to have `wtop web` fail instead of moving.
+
 - [Tailscale Serve](https://tailscale.com/kb/1312/serve) forwards your tailnet's HTTPS requests to `127.0.0.1:4747` and
   adds the requester's login name. wtop answers a request only when that login is one you allowed. Find your login
   with `tailscale status`.
@@ -368,9 +372,10 @@ installed, and your system fonts otherwise.
 - JSON output leaves out conversation text unless you pass `--full`. Titles, folder paths, and pull request links are
   included, and titles summarize the conversation.
 - `wtop show`, the live view's open rows, and the web view display conversation text, since that is their purpose.
-- The web view listens on `127.0.0.1` only, rejects other `Host` headers, serves only `GET` requests (unless started
-  with `--send`, whose checks are listed under [Sending from the web view](#sending-from-the-web-view)), and its content
-  security policy blocks loading anything external. Other programs on your computer can still read it. It refuses
+- The web view listens on `127.0.0.1` only (port 4747, or the next free port; `--port <n>` uses that port or fails),
+  rejects other `Host` headers, serves only `GET` requests (unless started with `--send`, whose checks are listed under
+  [Sending from the web view](#sending-from-the-web-view)), and its content security policy blocks loading anything
+  external. Other programs on your computer can still read it. It refuses
   requests a proxy forwarded, such as through `tailscale serve`, except as the next point allows.
 - With `--tailnet` (see [From your phone](#from-your-phone)), it also answers requests for your `*.ts.net` name that
   Tailscale Serve forwards from a login you allowed, and refuses all others, including Funnel. It trusts Tailscale's
