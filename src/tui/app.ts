@@ -88,14 +88,18 @@ export function runView(app: App): Promise<void> {
     const undo: (() => void)[] = [];
     let running: Running | undefined;
     let done = false;
-    const close = () => {
-      if (done) return;
+    const cleanUp = () => {
       done = true;
-      running?.stop();
       for (const step of undo.splice(0)) step();
     };
+    const close = () => {
+      if (done) return;
+      running?.stop();
+      cleanUp();
+    };
     const view = createView(app, () => (close(), resolve()));
-    const start = app.start ?? ((ui: Ui) => startTerminal(ui, app.color, watchedOutput()));
+    // On a signal the terminal is already restored and the process is about to exit: unsubscribe and clear the timer.
+    const start = app.start ?? ((ui: Ui) => startTerminal(ui, app.color, watchedOutput(), cleanUp));
     running = view.attach(start(view.ui));
     // Ctrl-C ends the view through the terminal, which restores itself first.
     void running.done.then(() => (close(), resolve()));
