@@ -8,12 +8,11 @@
     <link rel="stylesheet" href="/tokens.css" />
     <style>
       /* Styled with the --wz-* tokens of https://wazoo.dev/DESIGN.md, from the copy in /tokens.css (compact density).
-         wtop's text, muted text, and links are darker than the shared light theme's, for contrast on eggshell, so
-         they stay local values built from the shared primitives and roles. */
+         wtop's text and links are darker than the shared light theme's, so they stay local values built from the
+         shared primitives. */
       :root {
         color-scheme: light dark;
         --text: var(--wz-gray-400);
-        --muted: var(--wz-status-muted);
         --link: var(--wz-primary);
         --font: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
         --heading-font: Inter, system-ui, "Segoe UI", sans-serif;
@@ -23,10 +22,6 @@
           --text: var(--wz-ink);
           --link: var(--wz-ink);
         }
-      }
-      ::selection {
-        background: var(--wz-selection);
-        color: var(--wz-void-hex);
       }
       * {
         box-sizing: border-box;
@@ -117,7 +112,7 @@
       #status {
         flex: 1 1 12rem;
         margin-left: 8px;
-        color: var(--muted);
+        color: var(--wz-text-muted);
         font-size: var(--wz-text-caption);
       }
       /* One line beside the controls, cut short if the window is tight. Errors wrap so they can be read. */
@@ -140,7 +135,7 @@
         }
       }
       ::placeholder {
-        color: var(--muted);
+        color: var(--wz-text-muted);
         opacity: 1;
       }
       button,
@@ -150,7 +145,7 @@
       }
       button:disabled {
         cursor: default;
-        color: var(--muted);
+        color: var(--wz-text-muted);
       }
       a {
         color: var(--link);
@@ -172,12 +167,12 @@
       }
       .hint {
         margin-left: 12px;
-        color: var(--muted);
+        color: var(--wz-text-muted);
         font-size: var(--wz-text-caption);
       }
       .empty {
         margin: 4px 0 0;
-        color: var(--muted);
+        color: var(--wz-text-muted);
         text-wrap: pretty;
       }
       [data-status="needs"] {
@@ -225,7 +220,7 @@
       .session > summary::before {
         grid-area: marker;
         content: "▸" / "";
-        color: var(--muted);
+        color: var(--wz-text-muted);
       }
       .session[open] > summary::before {
         content: "▾" / "";
@@ -264,7 +259,7 @@
         font-weight: 600;
       }
       .kind {
-        color: var(--muted);
+        color: var(--wz-text-muted);
         font-size: var(--wz-text-caption);
         font-weight: 400;
       }
@@ -282,7 +277,7 @@
       .folder,
       .age,
       .facts {
-        color: var(--muted);
+        color: var(--wz-text-muted);
         font-size: var(--wz-text-caption);
       }
       .panel {
@@ -299,7 +294,7 @@
         margin-top: 8px;
       }
       .label {
-        color: var(--muted);
+        color: var(--wz-text-muted);
         font-size: var(--wz-text-caption);
         line-height: 1.5rem;
       }
