@@ -48,7 +48,7 @@ export function pageWithToken(html: string, token: string): { body: string; csp:
     .replace("<script>", `<script nonce="${nonce}">`)
     .replace("</title>", `</title>\n    <meta name="wtop-send" content="${token}" />`);
   const csp =
-    `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; ` +
+    `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; connect-src 'self'; ` +
     "img-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'";
   return { body, csp };
 }

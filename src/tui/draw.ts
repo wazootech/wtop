@@ -18,18 +18,23 @@ export interface Running {
   done: Promise<number>;
 }
 
-const ORANGE = "#ff8c00"; // Wazoo orange, as in the web view
-const GRAY = 8; // the terminal's own gray, readable on light and dark themes
+// Status colors from wazoo.dev's design-system/tokens.json 1.2.0, `terminal.dark`, as hex; tui lowers it for terminals
+// with fewer colors. The same values as the web view's --wz-status-* tokens in dark.
+const WAZOO = { attention: "#ff8c00" } as const; // terminal.dark.attention, --wz-status-attention
+// The terminal's own gray and red, which its theme keeps readable on a light or dark background. The token values are
+// for one background, and a terminal does not say which one it has.
+const GRAY = 8;
+const RED = 1;
 
 const TONES: Record<Tone, StyleInput> = {
   plain: {},
   muted: { fg: GRAY },
   strong: { bold: true },
   heading: { bold: true },
-  needs: { fg: ORANGE, bold: true },
+  needs: { fg: WAZOO.attention, bold: true },
   working: { bold: true },
-  error: { fg: 1, bold: true },
-  link: { fg: ORANGE, underline: true },
+  error: { fg: RED, bold: true },
+  link: { fg: WAZOO.attention, underline: true },
 };
 
 function paint(frame: Frame, lines: Line[]): void {
