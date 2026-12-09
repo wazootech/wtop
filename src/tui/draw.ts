@@ -18,7 +18,7 @@ export interface Running {
   done: Promise<number>;
 }
 
-// Status colors from wazoo.dev's design-system/tokens.json 1.2.0, `terminal.dark`, as hex; tui lowers it for terminals
+// Status colors from wazoo.dev's design-system/tokens.json 1.3.0, `terminal.dark`, as hex; tui lowers it for terminals
 // with fewer colors. The same values as the web view's --wz-status-* tokens in dark.
 const WAZOO = { attention: "#ff8c00" } as const; // terminal.dark.attention, --wz-status-attention
 // The terminal's own gray and red, which its theme keeps readable on a light or dark background. The token values are

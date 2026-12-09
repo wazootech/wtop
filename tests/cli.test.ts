@@ -113,7 +113,7 @@ test("the web view answers local GET requests only", async () => {
     }
     const tokens = await fetch(`${url}/tokens.css`);
     expect(tokens.headers.get("content-type")).toBe("text/css; charset=utf-8");
-    expect(await tokens.text()).toContain("Wazoo Design Tokens v1.2.0");
+    expect(await tokens.text()).toContain("Wazoo Design Tokens v1.3.0");
     expect((await fetch(`${url}/assets/wazoo.svg`)).status).toBe(404);
     expect((await fetch(`${url}/..%2fserver.ts`)).status).toBe(404);
     const reader = (await fetch(`${url}/api/stream`)).body?.getReader();
