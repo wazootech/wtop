@@ -102,7 +102,8 @@ test("the web view answers local GET requests only", async () => {
   try {
     const page = await (await fetch(url)).text();
     expect(page).toContain("<title>wtop</title>");
-    expect(page).toContain('<html lang="en" data-density="compact">');
+    expect(page).toContain('<html lang="en" data-density="compact" data-wz-density="compact">');
+    expect(page).toContain('<link rel="stylesheet" href="/tokens.css" />');
     expect((await fetch(url, { headers: { host: "evil.example" } })).status).toBe(403);
     expect((await fetch(url, { method: "POST" })).status).toBe(405);
     for (const image of ["favicon.svg", "wazoo.svg", "wazoo-light.svg"]) {
@@ -110,6 +111,9 @@ test("the web view answers local GET requests only", async () => {
       expect(served.headers.get("content-type")).toBe("image/svg+xml");
       expect(await served.text()).toContain("<svg");
     }
+    const tokens = await fetch(`${url}/tokens.css`);
+    expect(tokens.headers.get("content-type")).toBe("text/css; charset=utf-8");
+    expect(await tokens.text()).toContain("Wazoo Design Tokens v1.2.0");
     expect((await fetch(`${url}/assets/wazoo.svg`)).status).toBe(404);
     expect((await fetch(`${url}/..%2fserver.ts`)).status).toBe(404);
     const reader = (await fetch(`${url}/api/stream`)).body?.getReader();

@@ -5,14 +5,20 @@ import { allowed, type Tailnet } from "@/web/access.ts";
 import { pageWithToken, refuseAction } from "@/web/guard.ts";
 
 const PING_MS = 5000; // keeps the stream open and notices pages that have gone away
-// The only files served besides the page, listed by name so a request can never choose a path.
-const IMAGES = new Set(["/favicon.svg", "/wazoo.svg", "/wazoo-light.svg"]);
+// The only files served besides the page, listed by name so a request can never choose a path. tokens.css is the
+// Wazoo design tokens, copied into this repo so the page works offline.
+const ASSETS = new Map([
+  ["/favicon.svg", "image/svg+xml"],
+  ["/wazoo.svg", "image/svg+xml"],
+  ["/wazoo-light.svg", "image/svg+xml"],
+  ["/tokens.css", "text/css; charset=utf-8"],
+]);
 
 const HEADERS = {
   "cache-control": "no-store",
   "content-security-policy":
-    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; " +
-    "frame-ancestors 'none'",
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; " +
+    "img-src 'self'; frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
 };
 
@@ -79,9 +85,10 @@ export function serve(feed: Pick<Feed, "subscribe">, port: number, tailnet?: Tai
         return new Response(body, { headers: { ...html, "content-security-policy": csp } });
       }
       if (actions && pathname === "/api/actions") return actions.recent();
-      if (IMAGES.has(pathname)) {
-        const image = Bun.file(`${import.meta.dir}/assets${pathname}`);
-        return new Response(image, { headers: { ...HEADERS, "content-type": "image/svg+xml" } });
+      const type = ASSETS.get(pathname);
+      if (type) {
+        const file = Bun.file(`${import.meta.dir}/assets${pathname}`);
+        return new Response(file, { headers: { ...HEADERS, "content-type": type } });
       }
       if (pathname === "/api/stream") {
         server.timeout(request, 0); // the stream stays open for as long as the page does

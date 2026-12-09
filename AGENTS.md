@@ -45,6 +45,9 @@ worktrees for all changes.
   for custom panels.
 - Import across folders with the `@/` alias for `src/`, never `../`. `lint:imports` enforces it.
 - Never commit real session data, including in tests and screenshots.
+- The web view follows wazoo.dev's [`DESIGN.md`](https://wazoo.dev/DESIGN.md) and styles with the `--wz-*` tokens in
+  `src/web/assets/tokens.css`, a copy of wazoo.dev's `design-system/tokens.css`, in compact density. To change a token, change
+  wazoo.dev and copy the file again.
 
 ## Verification
 
