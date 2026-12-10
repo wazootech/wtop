@@ -5,6 +5,16 @@ from the terminal or a local web view. It currently supports [Claude Code](https
 
 Owner: [@EthanThatOneKid](https://github.com/EthanThatOneKid). Status: pre-release.
 
+![The wtop live view in a terminal: sessions grouped by status, with the one that needs you opened.](docs/screenshots/tui.svg)
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/web-light.png" />
+  <img alt="The wtop web view: the same sessions grouped by status, in the browser." src="docs/screenshots/web-dark.png" />
+</picture>
+
+The pictures use made-up sessions. To draw them again after changing a view, run `bun run screenshots` (it needs Chrome
+or Edge; set `CHROME` to its path if it is somewhere else).
+
 ## Install
 
 Needs [Bun](https://bun.com) 1.4.5 or newer and Claude Code. Clone the repository and put `wtop` on your PATH:
